@@ -1,4 +1,4 @@
-import { buildCore, buildMutations, NODE_PROP } from "./helpers";
+import { applyTransactionDiff, buildCore, buildMutations, NODE_PROP, shallowSnapshot } from "./helpers";
 import { EntityGraphNoProxy, EntityMap, GraphDef, GraphEdges, NodeDebugInfo } from "./types";
 import { generateUUID } from "../utils";
 
@@ -137,13 +137,6 @@ export function createNonProxyGraph<EM extends EntityMap, E extends GraphEdges<E
                         }
                     }
                 }
-                for (const sourceType in reverseIndex[key as string] ?? {}) {
-                    for (const targetId in reverseIndex[key as string][sourceType]) {
-                        const bucket = reverseIndex[key as string][sourceType][targetId];
-                        const idx = bucket.indexOf(String(id));
-                        if (idx !== -1) bucket.splice(idx, 1);
-                    }
-                }
                 delete byId[key as string][id.toString()];
                 const arrIdx = ents[key as string]?.findIndex((e: any) => e.id.toString() === id.toString());
                 if (arrIdx !== undefined && arrIdx !== -1) ents[key as string].splice(arrIdx, 1);
@@ -160,7 +153,10 @@ export function createNonProxyGraph<EM extends EntityMap, E extends GraphEdges<E
                         const edge = sourceEdges[targetType];
                         const sourceArr = (entities as Record<string, any[]>)[sourceType] ?? [];
                         const pointingIds = sourceArr
-                            .filter((e: any) => edge.resolve(e) === id)
+                            .filter((e: any) => {
+                                const targetId = edge.resolve(e);
+                                return targetId != null && String(targetId) === String(id);
+                            })
                             .map((e: any) => e.id.toString());
                         for (const pid of pointingIds) {
                             createNode(sourceType as keyof EM, pid).deleteCascade();
@@ -297,7 +293,8 @@ export function createNonProxyGraph<EM extends EntityMap, E extends GraphEdges<E
     }
 
     function beginTransaction(): any {
-        const txEntities = snapshot();
+        const base = shallowSnapshot(entities);
+        const txEntities = shallowSnapshot(entities);
         const txGraph = createNonProxyGraph({ entities: txEntities, edges: config.edges });
         let committed = false;
         let rolledBack = false;
@@ -305,12 +302,21 @@ export function createNonProxyGraph<EM extends EntityMap, E extends GraphEdges<E
         const commit = () => {
             if (committed || rolledBack) return;
             committed = true;
-            restore(txGraph.meta.snapshot());
+            ensureIndexes();
+            suppressSyncWarnings.value = true;
+            try {
+                applyTransactionDiff(base, txEntities, {
+                    upsert: (key, entity) => update(key as keyof EM, entity),
+                    remove: (key, id) => createNode(key as keyof EM, id).delete(),
+                });
+            } finally {
+                suppressSyncWarnings.value = false;
+            }
         };
 
         const rollback = () => {
             rolledBack = true;
-            txGraph.meta.restore(snapshot());
+            txGraph.meta.restore(base);
         };
 
         return Object.assign({}, txGraph, {

@@ -1,4 +1,14 @@
-import { GraphDef, EntityBase, Entities, KeyOf, ReverseKeys, EntityMap, GraphEdges } from "../core/types";
+import {
+    GraphDef,
+    EntityBase,
+    Entities,
+    KeyOf,
+    ReverseKeys,
+    EntityMap,
+    GraphEdges,
+    NodeDebugInfo,
+    ListDebugInfo,
+} from "../core/types";
 
 export type ApiError = {
     message: string;
@@ -181,7 +191,10 @@ type ApiListLoad<D extends GraphDef<any, any>, E extends EntityBase> =
 
 export type ApiNode<D extends GraphDef<any, any>, E extends EntityBase> = {
     value(): E | undefined;
+    valueOrThrow(): E;
     exists(): boolean;
+    path(): string[];
+    info(): NodeDebugInfo;
     load(): Promise<ApiNode<D, E>>;
     delete(): Promise<
         ApiEntityOptions<D, E> extends { readonly delete: (...args: any[]) => Promise<infer R> } ? R : void | ApiError
@@ -219,10 +232,33 @@ export type ApiCustomNode<D extends GraphDef<any, any>, E extends EntityBase> = 
 
 export type ApiNodeList<D extends GraphDef<any, any>, E extends EntityBase> = ApiNode<D, E>[] & {
     entities(): E[];
+    select<R>(fn: (entity: E) => R): R[];
     ids(): (string | number)[];
+    first(): E | undefined;
+    findEntity(predicate: (entity: E) => boolean): E | undefined;
+    findNode(predicate: (entity: E) => boolean): ApiNode<D, E> | undefined;
     isEmpty(): boolean;
     isNotEmpty(): boolean;
+    unique(): ApiNodeList<D, E>;
+    where(where: (entity: E) => boolean): ApiNodeList<D, E>;
+    whereNode(where: (node: ApiNode<D, E>) => boolean): ApiNodeList<D, E>;
+    intersect(other: ApiNodeList<D, E> | E[] | (string | number)[]): ApiNodeList<D, E>;
+    with<T>(fn: (self: ApiNodeList<D, E>) => T): T;
+    scoped(): ApiNodeList<D, E>;
+    resetScope(): ApiNodeList<D, E>;
+    info(): ListDebugInfo;
     load: ApiListLoad<D, E>;
+} & {
+    [
+        Rel in [0] extends [1 & D["edges"][KeyOf<D, E>]]
+            ? never
+            : keyof D["edges"][KeyOf<D, E>] & keyof D["entityModel"] as `${string & Rel}Nodes`
+    ]: () => ApiNodeList<D, D["entityModel"][Rel & keyof D["entityModel"]]>;
+} & {
+    [SourceEntity in ReverseKeys<D, KeyOf<D, E>> as `${string & SourceEntity}Nodes`]: () => ApiNodeList<
+        D,
+        D["entityModel"][SourceEntity & keyof D["entityModel"]]
+    >;
 };
 
 export type ApiCustomNodeList<D extends GraphDef<any, any>, E extends EntityBase> = ApiNodeList<D, E>;

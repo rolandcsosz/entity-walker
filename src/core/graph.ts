@@ -1,4 +1,4 @@
-import { buildCore, buildMutations } from "./helpers";
+import { applyTransactionDiff, buildCore, buildMutations, shallowSnapshot } from "./helpers";
 import { EntityGraph, EntityMap, GraphDef, GraphEdges, NodeDebugInfo } from "./types";
 import { generateUUID } from "../utils";
 
@@ -69,15 +69,6 @@ export function buildGraphCore<EM extends EntityMap, E extends GraphEdges<EM>>(
                     }
                 }
             }
-            // remove this entity from reverse index buckets pointing at it
-            for (const sourceType in reverseIndex[key as string] ?? {}) {
-                for (const targetId in reverseIndex[key as string][sourceType]) {
-                    const bucket = reverseIndex[key as string][sourceType][targetId];
-                    const idx = bucket.indexOf(String(id));
-                    if (idx !== -1) bucket.splice(idx, 1);
-                }
-            }
-            // remove from byId and entities array
             delete byId[key as string][id];
             const arrIdx = ents[key as string]?.findIndex((e: any) => e.id.toString() === id.toString());
             if (arrIdx !== undefined && arrIdx !== -1) ents[key as string].splice(arrIdx, 1);
@@ -94,8 +85,12 @@ export function buildGraphCore<EM extends EntityMap, E extends GraphEdges<EM>>(
                     if (targetType !== String(key)) continue;
                     const edge = sourceEdges[targetType];
                     const sourceArr = (entities as Record<string, any[]>)[sourceType] ?? [];
-                    // snapshot ids before mutating
-                    const pointingIds = sourceArr.filter((e) => edge.resolve(e) === id).map((e) => e.id.toString());
+                    const pointingIds = sourceArr
+                        .filter((e) => {
+                            const targetId = edge.resolve(e);
+                            return targetId != null && String(targetId) === String(id);
+                        })
+                        .map((e) => e.id.toString());
                     for (const pid of pointingIds) {
                         createNode(sourceType as keyof EM, pid).deleteCascade();
                     }
@@ -324,13 +319,8 @@ export function createGraph<EM extends EntityMap, E extends GraphEdges<EM>>(conf
             }
         },
         beginTransaction: () => {
-            const snapshotMethod = () => {
-                const snap: Record<string, any[]> = {};
-                for (const key in entities)
-                    snap[key] = (entities as Record<string, any[]>)[key]?.map((e) => ({ ...e })) ?? [];
-                return snap;
-            };
-            const txEntities = snapshotMethod();
+            const base = shallowSnapshot(entities);
+            const txEntities = shallowSnapshot(entities);
             const txGraph = createGraph({ entities: txEntities, edges: config.edges });
             let committed = false;
             let rolledBack = false;
@@ -338,17 +328,21 @@ export function createGraph<EM extends EntityMap, E extends GraphEdges<EM>>(conf
             const commit = () => {
                 if (committed || rolledBack) return;
                 committed = true;
-                const ents = entities as Record<string, any[]>;
-                const txSnap = txGraph.meta.snapshot();
-                for (const key in txSnap) {
-                    ents[key] = (txSnap[key] ?? []).map((e: any) => ({ ...e }));
+                ensureIndexes();
+                suppressSyncWarnings.value = true;
+                try {
+                    applyTransactionDiff(base, txEntities, {
+                        upsert: (key, entity) => update(key as keyof EM, entity),
+                        remove: (key, id) => createNode(key as keyof EM, id).delete(),
+                    });
+                } finally {
+                    suppressSyncWarnings.value = false;
                 }
-                markIndexesDirty();
             };
 
             const rollback = () => {
                 rolledBack = true;
-                txGraph.meta.restore(snapshotMethod());
+                txGraph.meta.restore(base);
             };
 
             return new Proxy(txGraph, {

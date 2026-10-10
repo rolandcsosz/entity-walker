@@ -46,6 +46,32 @@ function assertAcyclicGraphEdges(edges: Record<string, any>): void {
     }
 }
 
+// Shares entity objects, so transactions can detect changes by reference equality.
+export function shallowSnapshot(entities: Record<string, any[]> | object): Record<string, any[]> {
+    const snap: Record<string, any[]> = {};
+    for (const key in entities) snap[key] = [...((entities as Record<string, any[]>)[key] ?? [])];
+    return snap;
+}
+
+// Applies only what the transaction changed onto the live graph.
+export function applyTransactionDiff(
+    base: Record<string, any[]>,
+    tx: Record<string, any[]>,
+    live: { upsert(type: string, entity: any): void; remove(type: string, id: string): void },
+): void {
+    const types = new Set([...Object.keys(base), ...Object.keys(tx)]);
+    for (const type of types) {
+        const before = new Map<string, any>((base[type] ?? []).map((e) => [String(e.id), e]));
+        const after = new Map<string, any>((tx[type] ?? []).map((e) => [String(e.id), e]));
+        for (const id of before.keys()) {
+            if (!after.has(id)) live.remove(type, id);
+        }
+        for (const [id, entity] of after) {
+            if (before.get(id) !== entity) live.upsert(type, entity);
+        }
+    }
+}
+
 export interface CoreData<EM extends EntityMap> {
     toNodeList(nodes: any[], nodeKey: string): any;
     graphSchema(): GraphSchema;
@@ -344,7 +370,7 @@ export function buildCore<EM extends EntityMap, E extends GraphEdges<EM>>(
                 if (!referencedIds[targetType]) referencedIds[targetType] = new Set();
                 for (const sourceEntity of safeEntities[sourceType] ?? []) {
                     const targetId = edge.resolve(sourceEntity);
-                    if (targetId != null) referencedIds[targetType].add(targetId);
+                    if (targetId != null) referencedIds[targetType].add(String(targetId));
                 }
             }
         }

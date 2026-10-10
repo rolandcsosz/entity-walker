@@ -65,6 +65,25 @@ function isNetworkErrorMessage(msg: string): boolean {
     );
 }
 
+const API_ERROR_SHAPE_KEYS: ReadonlySet<string> = new Set<keyof ApiError>([
+    "message",
+    "code",
+    "status",
+    "isTransient",
+    "raw",
+]);
+
+// A returned value with an `id` is data; anything else error-shaped counts as an error.
+function isReturnedError(value: unknown): boolean {
+    if (value instanceof Error) return true;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj);
+    if (keys.length === 0 || "id" in obj) return false;
+    if (typeof obj["message"] === "string" || "error" in obj) return true;
+    return keys.every((k) => API_ERROR_SHAPE_KEYS.has(k));
+}
+
 function toApiError(res: any, customIsTransient?: (err: ApiError) => boolean): ApiError | null {
     if (!res) return null;
 
@@ -120,7 +139,7 @@ function toApiError(res: any, customIsTransient?: (err: ApiError) => boolean): A
     ) {
         isTransient = true;
     } else {
-        isTransient = true;
+        isTransient = false;
     }
 
     const apiErr: ApiError = {
@@ -572,7 +591,9 @@ export function createApiGraph<D extends GraphDef<any, any>>(
 
             try {
                 result = await fn(currentPayload);
-                const parsed = parseError(result, { ...context, data: currentPayload });
+                const parsed = isReturnedError(result)
+                    ? parseError(result, { ...context, data: currentPayload })
+                    : null;
                 const isBuiltinOp =
                     context.op === "create" ||
                     context.op === "update" ||
@@ -744,7 +765,10 @@ export function createApiGraph<D extends GraphDef<any, any>>(
 
         const node = {
             value: () => getBaseNode().value(),
+            valueOrThrow: () => getBaseNode().valueOrThrow(),
             exists: () => getBaseNode().exists(),
+            path: () => getBaseNode().path(),
+            info: () => getBaseNode().info(),
             load: async (loadOpts?: { isAutoLoad?: boolean }) => {
                 if (!entityConfig?.read) {
                     return { message: `[entity-walker] read handler is required to load node for '${type}'.` };
@@ -784,16 +808,22 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     return undefined;
                 }
 
-                const txFn = activeGraph.meta?.beginTransaction ?? activeGraph.beginTransaction;
-                const txGraph = txFn.call(activeGraph.meta ?? activeGraph);
-                txGraph[type](id).delete();
+                const liveNode = activeGraph[type](id);
+                const before = liveNode.value();
+                liveNode.delete();
+                notifyListeners({ type: "change", op: "delete", entityType: type, entityId: id });
 
                 let error: ApiError | null = null;
                 let result: any = undefined;
                 if (entityConfig?.delete) {
                     const res = await executeApiCallWithHooks(
                         { op: "delete", entityType: type, entityId: id, data: id },
-                        (reqId) => entityConfig.delete!(reqId, node),
+                        (reqId) =>
+                            entityConfig.delete!(reqId, {
+                                ...node,
+                                value: () => before,
+                                exists: () => before !== undefined,
+                            }),
                     );
                     if (isApiError(res)) {
                         error = res;
@@ -802,30 +832,27 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     }
                 }
 
-                if (error) {
-                    if (error.isTransient === false) {
-                        txGraph.rollback();
-                        notifyListeners({ type: "rollback", error, op: "delete", entityType: type, entityId: id });
-                        return error;
-                    } else {
-                        txGraph.commit();
-                        const delta: PendingDelta = {
-                            id: generateUUID(),
-                            entityType: type,
-                            op: "delete",
-                            entityId: id,
-                            timestamp: Date.now(),
-                            error,
-                        };
-                        pendingDeltas.push(delta);
-                        notifyListeners({ type: "change", op: "delete", entityType: type, entityId: id });
-                        return error;
+                if (!error) return result;
+
+                if (error.isTransient === false) {
+                    if (before !== undefined && !activeGraph[type](id).exists()) {
+                        const syncFn = activeGraph.meta?.sync ?? activeGraph.sync;
+                        syncFn.call(activeGraph.meta ?? activeGraph, { [type]: [before] }, { mode: "merge" });
                     }
-                } else {
-                    txGraph.commit();
-                    notifyListeners({ type: "change", op: "delete", entityType: type, entityId: id });
-                    return result;
+                    notifyListeners({ type: "rollback", error, op: "delete", entityType: type, entityId: id });
+                    notifyListeners({ type: "change", op: "rollback", entityType: type, entityId: id });
+                    return error;
                 }
+
+                pendingDeltas.push({
+                    id: generateUUID(),
+                    entityType: type,
+                    op: "delete",
+                    entityId: id,
+                    timestamp: Date.now(),
+                    error,
+                });
+                return error;
             },
             update: async (fn: (entity: any) => any) => {
                 if (isTx) {
@@ -834,7 +861,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         return { message: `[entity-walker] Node '${type}' with id '${id}' does not exist for update.` };
                     }
                     const current = txNode.value();
-                    const updated = fn(current);
+                    const updated = { ...current, ...fn(current), id: current.id };
                     txNode.update(() => updated);
                     transactionContext!.stagedDeltas.push({
                         id: generateUUID(),
@@ -848,15 +875,17 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     return undefined;
                 }
 
-                const txFn = activeGraph.meta?.beginTransaction ?? activeGraph.beginTransaction;
-                const txGraph = txFn.call(activeGraph.meta ?? activeGraph);
-                const txNode = txGraph[type](id);
-                if (!txNode.exists()) {
+                const liveNode = activeGraph[type](id);
+                if (!liveNode.exists()) {
                     return { message: `[entity-walker] Node '${type}' with id '${id}' does not exist for update.` };
                 }
-                const current = txNode.value();
-                const updated = fn(current);
-                txNode.update(() => updated);
+                const before = liveNode.value();
+                const updated = { ...before, ...fn(before), id: before.id };
+                liveNode.update(() => updated);
+                const optimistic = activeGraph[type](id).value();
+                notifyListeners({ type: "change", op: "update", entityType: type, entityId: id, data: updated });
+
+                const stillOptimistic = () => activeGraph[type](id).value() === optimistic;
 
                 let error: ApiError | null = null;
                 let result: any = undefined;
@@ -866,64 +895,56 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         { op: "update", entityType: type, entityId: id, data: updated },
                         (reqData) => {
                             finalPayload = reqData;
-                            return entityConfig.update!(reqData, wrapNode(type, id, txGraph));
+                            return entityConfig.update!(reqData, wrapNode(type, id, activeGraph));
                         },
                     );
                     if (isApiError(res)) {
                         error = res;
                     } else {
                         result = res;
-                        if (result && typeof result === "object" && "id" in result) {
-                            const syncFn = txGraph.meta?.sync ?? txGraph.sync;
-                            syncFn.call(txGraph.meta ?? txGraph, { [type]: [result] }, { mode: "merge" });
+                        if (result && typeof result === "object" && "id" in result && stillOptimistic()) {
+                            const syncFn = activeGraph.meta?.sync ?? activeGraph.sync;
+                            syncFn.call(activeGraph.meta ?? activeGraph, { [type]: [result] }, { mode: "merge" });
+                            notifyListeners({
+                                type: "change",
+                                op: "update",
+                                entityType: type,
+                                entityId: id,
+                                data: result,
+                            });
                         }
                     }
                 }
 
-                if (error) {
-                    if (error.isTransient === false) {
-                        txGraph.rollback();
-                        notifyListeners({
-                            type: "rollback",
-                            error,
-                            op: "update",
-                            entityType: type,
-                            entityId: id,
-                            data: finalPayload,
-                        });
-                        return error;
-                    } else {
-                        txGraph.commit();
-                        const delta: PendingDelta = {
-                            id: generateUUID(),
-                            entityType: type,
-                            op: "update",
-                            entityId: id,
-                            data: finalPayload,
-                            timestamp: Date.now(),
-                            error,
-                        };
-                        pendingDeltas.push(delta);
-                        notifyListeners({
-                            type: "change",
-                            op: "update",
-                            entityType: type,
-                            entityId: id,
-                            data: finalPayload,
-                        });
-                        return error;
+                if (!error) return result;
+
+                if (error.isTransient === false) {
+                    if (stillOptimistic()) {
+                        const syncFn = activeGraph.meta?.sync ?? activeGraph.sync;
+                        syncFn.call(activeGraph.meta ?? activeGraph, { [type]: [before] }, { mode: "merge" });
                     }
-                } else {
-                    txGraph.commit();
                     notifyListeners({
-                        type: "change",
+                        type: "rollback",
+                        error,
                         op: "update",
                         entityType: type,
                         entityId: id,
                         data: finalPayload,
                     });
-                    return result;
+                    notifyListeners({ type: "change", op: "rollback", entityType: type, entityId: id });
+                    return error;
                 }
+
+                pendingDeltas.push({
+                    id: generateUUID(),
+                    entityType: type,
+                    op: "update",
+                    entityId: id,
+                    data: finalPayload,
+                    timestamp: Date.now(),
+                    error,
+                });
+                return error;
             },
             graph: () =>
                 createApiGraph(
@@ -965,7 +986,10 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         return wrapList(relType, relList, activeGraph);
                     };
                 }
-                if (typeof getBaseNode()[propStr] === "function") {
+                const isForwardRelation = edges
+                    ? Object.prototype.hasOwnProperty.call(edges[type] ?? {}, propStr)
+                    : typeof getBaseNode()[propStr] === "function";
+                if (isForwardRelation) {
                     return () => {
                         const relNode = getBaseNode()[propStr]();
                         const info = relNode.info();
@@ -977,11 +1001,12 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         }) as any;
     }
 
-    function wrapList(type: string, baseList: any[], activeGraph = baseGraph): any {
-        const wrappedItems = baseList.map((item: any) => {
-            const info = item.info();
-            return wrapNode(type, info.id, activeGraph);
-        });
+    const LIST_VALUE_METHODS = ["entities", "select", "ids", "first", "findEntity", "isEmpty", "isNotEmpty", "info"];
+    const LIST_SAME_TYPE_METHODS = ["where", "unique", "intersect", "scoped", "resetScope"];
+
+    function wrapList(type: string, baseList: any, activeGraph = baseGraph): any {
+        const wrapBaseNode = (n: any) => wrapNode(type, n.info().id, activeGraph);
+        const wrappedItems = baseList.map(wrapBaseNode);
 
         const loadFn = async (paramsOrOptions?: any, maybeOptions?: { force?: boolean }) => {
             const entityConfig = opts?.[type];
@@ -1028,24 +1053,41 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             return wrapList(type, matchingNodes, activeGraph);
         };
 
-        const listMethods = {
-            entities: () => baseList.map((item: any) => item.value()).filter((v: any) => v !== undefined),
-            ids: () => baseList.map((item: any) => item.info().id).filter((id: any) => id !== null),
-            isEmpty: () => baseList.length === 0,
-            isNotEmpty: () => baseList.length > 0,
+        const listMethods: Record<string, any> = {
             load: loadFn,
+            whereNode: (where: (node: any) => boolean) =>
+                wrapList(
+                    type,
+                    baseList.whereNode((n: any) => where(wrapBaseNode(n))),
+                    activeGraph,
+                ),
+            findNode: (predicate: (entity: any) => boolean) => {
+                const found = baseList.findNode(predicate);
+                return found ? wrapBaseNode(found) : undefined;
+            },
+            with: (fn: (self: any) => any) => fn(listProxy),
         };
+        for (const name of LIST_VALUE_METHODS) {
+            listMethods[name] = (...args: any[]) => baseList[name](...args);
+        }
+        for (const name of LIST_SAME_TYPE_METHODS) {
+            listMethods[name] = (...args: any[]) => wrapList(type, baseList[name](...args), activeGraph);
+        }
 
-        const listProxy = new Proxy(wrappedItems, {
+        const listProxy: any = new Proxy(wrappedItems, {
             get(target, p) {
                 if (p === "then" || p === "toJSON") {
                     return undefined;
                 }
-                if (p in listMethods) {
-                    return (listMethods as any)[p];
+                if (typeof p === "string" && Object.prototype.hasOwnProperty.call(listMethods, p)) {
+                    return listMethods[p];
                 }
                 if (typeof (target as any)[p] !== "undefined") {
                     return (target as any)[p];
+                }
+                if (typeof p === "string" && p.endsWith("Nodes") && typeof baseList[p] === "function") {
+                    const relType = p.slice(0, -"Nodes".length);
+                    return (...args: any[]) => wrapList(relType, baseList[p](...args), activeGraph);
                 }
                 return undefined;
             },

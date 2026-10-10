@@ -39,7 +39,12 @@ export function emptyApiNodeList<G extends GraphDef<any, any>, E extends EntityB
 export function emptyApiNode<G extends GraphDef<any, any>, E extends EntityBase>(): ApiNode<G, E> {
     const nodeObj: any = {
         value: () => undefined,
+        valueOrThrow: () => {
+            throw new Error("Empty node has no value");
+        },
         exists: () => false,
+        path: () => ["(empty)"],
+        info: () => ({ type: "unknown", id: null, exists: false, path: [], value: undefined }),
         load: () => Promise.resolve(proxyNode),
         delete: () => Promise.resolve(undefined),
         update: () => Promise.resolve(undefined),
