@@ -28,6 +28,32 @@ describe("Undefined Entities Support", () => {
             expect(graph.transaction("tx1").exists()).toBe(false);
         });
 
+        it("supports update and delete on entities that arrived via sync when no entities were given", () => {
+            const graph = createGraph<CustomGraph>({ edges });
+
+            // data that did not exist at construction time (e.g. loaded from a repository later)
+            graph.meta.sync({ transaction: [{ id: "tx1", subcategoryId: "sub1", amount: 1 }] }, { mode: "merge" });
+
+            graph.transaction("tx1").update((t) => ({ ...t, amount: 2 }));
+            expect(graph.transaction("tx1").value()?.amount).toBe(2);
+            expect(graph.transactionNodes().entities()).toEqual([{ id: "tx1", subcategoryId: "sub1", amount: 2 }]);
+
+            graph.transaction("tx1").delete();
+            expect(graph.transaction("tx1").exists()).toBe(false);
+            expect(graph.transactionNodes().isEmpty()).toBe(true);
+        });
+
+        it("supports update and delete on entities created when no entities were given", () => {
+            const graph = createGraph<CustomGraph>({ edges });
+
+            const node = graph.createTransaction({ id: "tx9", subcategoryId: "sub1" });
+            node.update((t) => ({ ...t, amount: 5 }));
+            expect(graph.transaction("tx9").value()?.amount).toBe(5);
+
+            graph.transaction("tx9").delete();
+            expect(graph.transaction("tx9").exists()).toBe(false);
+        });
+
         it("allows partial entities mapping (some entity keys omitted/undefined)", () => {
             const graph = createGraph<CustomGraph>({
                 entities: {

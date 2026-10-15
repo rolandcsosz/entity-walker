@@ -4,6 +4,7 @@ import {
     RepoGraphDef,
     ValidRepo,
     RepoError,
+    isRepoError,
     RepoGraphEvent,
     RepoNode,
     RepoGraph,
@@ -977,9 +978,10 @@ describe("Repo-Bound Graph Wrapper (Handlers)", () => {
             });
 
             const err = await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
-            expect(err?.status).toBe(503);
-            expect(err?.message).toContain("503");
-            expect(err?.isTransient).toBe(true);
+            if (!isRepoError(err)) throw new Error("expected a RepoError");
+            expect(err.status).toBe(503);
+            expect(err.message).toContain("503");
+            expect(err.isTransient).toBe(true);
         });
     });
 

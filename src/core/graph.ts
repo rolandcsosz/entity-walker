@@ -3,12 +3,14 @@ import { EntityGraph, EntityMap, GraphDef, GraphEdges, NodeDebugInfo } from "./t
 import { generateUUID } from "../utils";
 
 export function buildGraphCore<EM extends EntityMap, E extends GraphEdges<EM>>(
-    entities: Partial<{ [K in keyof EM]: EM[K][] }> | undefined,
+    initialEntities: Partial<{ [K in keyof EM]: EM[K][] }> | undefined,
     edges: E,
 ) {
     let _createNode: (key: keyof EM, id: string | number | null, path?: string[]) => any;
 
-    const core = buildCore<EM, E>(entities, edges, () => _createNode);
+    const core = buildCore<EM, E>(initialEntities, edges, () => _createNode);
+    // The graph's own entity arrays (never undefined, even when no initial entities were given).
+    const entities = core.entities;
     const { byId, reverseIndex, nodeCache, toNodeList, graphSchema, graphInfo, ensureIndexes } = core;
 
     function createNode(key: keyof EM, id: string | number | null, path: string[] = []): any {

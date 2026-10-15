@@ -139,20 +139,21 @@ const freshList = await graph.transactionNodes().load({ force: true });
 
 ```typescript
 // Explicit error passing without throwing exceptions
+// `update()` resolves to the updated entity / void (whatever your handler returned) or a RepoError
 const res = await graph.transaction("tx123").update((tx) => ({ ...tx, amount: 999 }));
 
-if (res && "message" in res) {
+if (isRepoError(res)) {
   console.log("Error status:", res.status, "Transient:", res.isTransient);
 }
 
 // Check pending deltas
-console.log(graph.pendingChanges()); 
+console.log(graph.meta.pendingChanges()); 
 
 // Flush queued deltas once backend connectivity is restored
-const { synced, failed } = await graph.flushPending();
+const { synced, failed } = await graph.meta.flushPending();
 
 // Clear queue manually if needed
-graph.clearPending();
+graph.meta.clearPending();
 ```
 
 ---
@@ -177,6 +178,30 @@ await graph.updateTransaction({
   subcategoryId: "sub1",
 });
 ```
+
+---
+
+## Swapping Repositories (REST ↔ local storage)
+
+The graph only talks to the handlers you pass as `repo`, so the same schema and edges can be bound to different repositories — REST handlers, a local-storage adapter, a mock — and the application does not need to know which one it got:
+
+```typescript
+const restGraph = createGraph<RepoGraphDef<Schema, typeof edges, typeof restRepo>>({ edges, repo: restRepo });
+const localGraph = createGraph<RepoGraphDef<Schema, typeof edges, typeof localRepo>>({ edges, repo: localRepo });
+
+// Write the application against one concrete graph type ...
+type AppGraph = typeof restGraph;
+
+// ... and choose the repository at runtime (feature flag, offline mode, tests, ...)
+const graph: AppGraph = useLocalData ? localGraph : restGraph;
+```
+
+What makes this work, and what you have to keep in line:
+
+- Node results do not depend on what a handler returns. `node.update()` resolves to `E | void | RepoError` and `node.delete()` to `void | RepoError`, so a REST `update` that returns the saved entity and a local `update` that returns nothing are interchangeable. Narrow results with `isRepoError`.
+- The handler **inputs** and the custom `actions` are the contract. Graph-level helpers such as `createTransaction(data)` take the data type of your `create` handler, so give both repositories the same parameter types and the same `actions`; the compiler then accepts either graph wherever `AppGraph` is expected.
+- A graph typed against the generic `RepoGraph<GraphDef<Schema, typeof edges>>` is not a supported target for concrete graphs yet; type the application against one of the concrete graph types as shown above.
+- The contract is covered by `tests/repo/repoSwap.test.ts` (same scenarios run against a fake REST server and a fake `localStorage` adapter) and `tests/repo/repoSwap.test-d.ts` (compile-time assignability).
 
 ---
 
@@ -213,16 +238,16 @@ await graph.meta.actions.batchImport([...]);
 
 ## State Serialization & Snapshot (`snapshot()` & `restore()`)
 
-`graph.snapshot()` returns an `RepoGraphSnapshot` containing both in-memory entity data and all queued `pendingDeltas`. Passing this snapshot to `graph.restore()` restores both entity state and offline queue state:
+`graph.meta.snapshot()` returns an `RepoGraphSnapshot` containing both in-memory entity data and all queued `pendingDeltas`. Passing this snapshot to `graph.meta.restore()` restores both entity state and offline queue state:
 
 ```typescript
 // Export complete state (entities + offline queue)
-const snapshot = graph.snapshot();
+const snapshot = graph.meta.snapshot();
 // snapshot: { entities: { ... }, pendingDeltas: [ ... ] }
 
 // Persist to storage or transfer across sessions
 const jsonString = JSON.stringify(snapshot);
 
 // Restore full graph state + offline queue
-graph.restore(JSON.parse(jsonString));
+graph.meta.restore(JSON.parse(jsonString));
 ```

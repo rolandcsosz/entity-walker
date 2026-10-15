@@ -202,18 +202,17 @@ export type RepoNodeOf<D extends GraphDef<any, any>, E extends EntityBase, K ext
     path(): string[];
     info(): NodeDebugInfo;
     load(): Promise<RepoNode<D, E>>;
-    delete(): Promise<
-        RepoEntityOptions<D, E, K> extends { readonly delete: (...args: any[]) => Promise<infer R> }
-            ? R
-            : void | RepoError
-    >;
-    update(
-        fn: (entity: E) => Partial<E> | E,
-    ): Promise<
-        RepoEntityOptions<D, E, K> extends { readonly update: (...args: any[]) => Promise<infer R> }
-            ? R
-            : void | RepoError
-    >;
+    /**
+     * Resolves to `void`, or to a `RepoError` when the repository call failed. The type does not depend on what the
+     * repository handler returns, so graphs backed by different repositories stay interchangeable.
+     */
+    delete(): Promise<void | RepoError>;
+    /**
+     * Resolves to the updated entity or `void` (whatever the repository handler returned), or to a `RepoError` when
+     * the repository call failed. The type does not depend on the handler's return type, so graphs backed by
+     * different repositories (e.g. REST and local storage) stay interchangeable.
+     */
+    update(fn: (entity: E) => Partial<E> | E): Promise<E | void | RepoError>;
     actions: [0] extends [1 & RepoEntityOptions<D, E, K>]
         ? {}
         : RepoEntityOptions<D, E, K> extends { readonly actions: infer Actions }
@@ -294,22 +293,28 @@ type WrapRepoGraphMeta<D extends GraphDef<any, any>> = [0] extends [1 & RepoOpti
           : RepoCustomGraphMeta<D>
       : RepoGraphMeta<D>;
 
+/**
+ * The part of `D` that hooks, events and snapshots depend on. Using it (instead of `D`) keeps graphs that differ only
+ * in their repository (REST vs local storage, ...) assignable to each other.
+ */
+type ModelOf<D extends GraphDef<any, any>> = GraphDef<D["entityModel"], any>;
+
 export interface RepoGraphMeta<D extends GraphDef<any, any>> {
     sync(fresh: Partial<Entities<D["entityModel"]>>, options?: { mode?: "merge" | "replace" }): void;
-    snapshot(): RepoGraphSnapshot<D>;
-    restore(snapshot: RepoGraphSnapshot<D> | Entities<D["entityModel"]>): void;
+    snapshot(): RepoGraphSnapshot<ModelOf<D>>;
+    restore(snapshot: RepoGraphSnapshot<ModelOf<D>> | Entities<D["entityModel"]>): void;
     pendingChanges(): PendingDelta[];
     flushPending(): Promise<{ synced: PendingDelta[]; failed: { delta: PendingDelta; error: RepoError }[] }>;
     clearPending(): void;
     beginTransaction(): RepoTransactionGraph<D>;
-    subscribe(subscriber: RepoGraphSubscriber<D>): () => void;
+    subscribe(subscriber: RepoGraphSubscriber<ModelOf<D>>): () => void;
     startAutoFlush(options?: AutoFlushOptions): () => void;
     resolveId(id: string | number): string | number;
     getOriginalId(id: string | number): string | number;
     setIdFormat(formatter: NewIdFormatter): void;
     setAutoLoadReferences(enabled: boolean): void;
     isAutoLoadReferencesEnabled(): boolean;
-    addHook(hooks: RepoHooks<D>): () => void;
+    addHook(hooks: RepoHooks<ModelOf<D>>): () => void;
     actions: {};
 }
 

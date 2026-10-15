@@ -12,6 +12,16 @@
 
 - **Smaller public type surface.** Internal helper types are no longer exported from the package entry points: `ReverseKeys`, `AllIncomingSourceKeys`, `KeyOf`, `RepoNodeOf`, `RepoNodeListOf`, `RepoCustomNode`, `RepoCustomNodeList`, `RepoCustomGraphMeta`, `RepoGraphOptions` (use `ValidRepo`), `RepoGraphEventDetails` and `RepoEntityHandlers`, plus the internal `buildGraphCore`. Error, config, hook, event and snapshot types remain public.
 
+- **Node results no longer depend on handler return types** (breaking at the type level). `node.update()` now resolves to `E | void | RepoError` and `node.delete()` to `void | RepoError` regardless of what your repository handlers return (before, the type followed the handler, and omitted `RepoError`). Graphs for the same schema and edges that are bound to different repositories (e.g. REST and local storage) are therefore assignable to each other, and `meta.addHook`, `meta.subscribe` and `meta.snapshot` no longer tie a graph's type to its repository. Narrow results with `isRepoError`.
+
+### Fixed
+
+- `update()` and `delete()` on a graph created without initial `entities` (for example a repo graph whose data arrives through `load()`) threw `Cannot read properties of undefined`. The core graph now always uses its own entity arrays.
+
+### Added
+
+- Tests for swapping repositories (`tests/repo/repoSwap.test.ts`, `tests/repo/repoSwap.test-d.ts`); `vitest` now type-checks `*.test-d.ts` files, and `npm run check:types` covers `tests/` as well.
+
 ### Removed
 
 - **`createNonProxyGraph`** and the `EntityNodeNoProxy` / `EntityNodeListNoProxy` / `EntityGraphNoProxy` / `TransactionGraphNoProxy` types, `emptyNodeNoProxy` and `emptyNodeListNoProxy`. Use `createGraph` (requires `Proxy`, available in all current browsers and Node.js).
