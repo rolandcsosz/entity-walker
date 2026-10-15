@@ -319,8 +319,8 @@ describe("Repo-Bound Graph Wrapper (Handlers)", () => {
         });
 
         const node = repoGraph.transaction("tx1");
-        const res = await node.repo.archive();
-        await node.repo.vmi("");
+        const res = await node.actions.archive();
+        await node.actions.vmi("");
 
         expect(res).toEqual({ ok: true });
         expect(node.value()?.archived).toBe(true);
@@ -343,7 +343,7 @@ describe("Repo-Bound Graph Wrapper (Handlers)", () => {
             repo,
         });
 
-        const res = await repoGraph.meta.repo.batchImport([
+        const res = await repoGraph.meta.actions.batchImport([
             { id: "tx_batch_1", subcategoryId: "sub1" },
             { id: "tx_batch_2", subcategoryId: "sub2" },
         ]);
@@ -379,7 +379,7 @@ describe("Repo-Bound Graph Wrapper (Handlers)", () => {
         const node = await repoGraph.createTransaction({ subcategoryId: "sub1" });
         expect(node.value()?.id).toBe("tx_external");
 
-        const actionResult = await repoGraph.meta.repo.customGraphAction("test");
+        const actionResult = await repoGraph.meta.actions.customGraphAction("test");
         expect(actionResult).toBe("external-test");
     });
 

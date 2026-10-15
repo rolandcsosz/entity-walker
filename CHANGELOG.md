@@ -6,9 +6,11 @@
 
 - **`api` renamed to `repo` everywhere.** The handlers you pass (`list` / `read` / `create` / `update` / `delete`, ...) are a repository, and it can sit on top of REST, local storage, IndexedDB or a mock, not only HTTP.
     - `ValidApi` → `ValidRepo`, `ApiGraphDef` → `RepoGraphDef`, `ApiGraph` → `RepoGraph`, `ApiNode` / `ApiNodeList` → `RepoNode` / `RepoNodeList`, `ApiTransactionGraph` → `RepoTransactionGraph`, `ApiError` / `isApiError` → `RepoError` / `isRepoError`, `createApiGraph` → `createRepoGraph`, `emptyApiNode` / `emptyApiNodeList` → `emptyRepoNode` / `emptyRepoNodeList`; every other `Api*` type is now `Repo*`.
-    - The `api` option of `createGraph` is now `repo`; the node/graph `api` property for custom actions is now `repo`.
+    - The `api` option of `createGraph` is now `repo`; the node/graph `api` property for custom actions is now **`actions`** (`node.actions.archive()`, `graph.meta.actions.batchImport()`).
     - Package subpath `entity-walker/api` → `entity-walker/repo`.
 - **Faster type-checking and autocomplete on large schemas** (about 150 entities: whole-file check 4.4s → 0.6s). Public type signatures are unchanged.
+
+- **Smaller public type surface.** Internal helper types are no longer exported from the package entry points: `ReverseKeys`, `AllIncomingSourceKeys`, `KeyOf`, `RepoNodeOf`, `RepoNodeListOf`, `RepoCustomNode`, `RepoCustomNodeList`, `RepoCustomGraphMeta`, `RepoGraphOptions` (use `ValidRepo`), `RepoGraphEventDetails` and `RepoEntityHandlers`, plus the internal `buildGraphCore`. Error, config, hook, event and snapshot types remain public.
 
 ### Removed
 

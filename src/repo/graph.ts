@@ -964,7 +964,7 @@ export function createRepoGraph<D extends GraphDef<any, any>>(
                     inFlightAutoFetches,
                     attemptedAutoFetches,
                 ),
-            repo: repoProxy,
+            actions: repoProxy,
         };
 
         return new Proxy(node, {
@@ -1508,7 +1508,7 @@ export function createRepoGraph<D extends GraphDef<any, any>>(
                 },
             }) as any;
         },
-        repo: rootActions,
+        actions: rootActions,
     };
 
     const repoGraph = {

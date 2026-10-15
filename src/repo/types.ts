@@ -214,7 +214,7 @@ export type RepoNodeOf<D extends GraphDef<any, any>, E extends EntityBase, K ext
             ? R
             : void | RepoError
     >;
-    repo: [0] extends [1 & RepoEntityOptions<D, E, K>]
+    actions: [0] extends [1 & RepoEntityOptions<D, E, K>]
         ? {}
         : RepoEntityOptions<D, E, K> extends { readonly actions: infer Actions }
           ? [0] extends [1 & Actions]
@@ -310,11 +310,11 @@ export interface RepoGraphMeta<D extends GraphDef<any, any>> {
     setAutoLoadReferences(enabled: boolean): void;
     isAutoLoadReferencesEnabled(): boolean;
     addHook(hooks: RepoHooks<D>): () => void;
-    repo: {};
+    actions: {};
 }
 
 export type RepoCustomGraphMeta<D extends GraphDef<any, any>> = RepoGraphMeta<D> & {
-    repo: [0] extends [1 & RepoOptions<D>]
+    actions: [0] extends [1 & RepoOptions<D>]
         ? {}
         : RepoOptions<D> extends { actions: infer Actions }
           ? [0] extends [1 & Actions]

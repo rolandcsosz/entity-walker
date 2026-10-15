@@ -48,7 +48,7 @@ export function emptyRepoNode<G extends GraphDef<any, any>, E extends EntityBase
         load: () => Promise.resolve(proxyNode),
         delete: () => Promise.resolve(undefined),
         update: () => Promise.resolve(undefined),
-        repo: {},
+        actions: {},
     };
 
     const proxyNode = new Proxy(nodeObj, {

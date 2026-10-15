@@ -65,7 +65,7 @@ runChecks("emptyRepoNodeList()", () => emptyRepoNodeList<CustomGraph, Transactio
 runChecks("emptyRepoNode()", () => emptyRepoNode<CustomGraph, Transaction>(), [
     { name: ".value() → undefined", run: (n) => expect(n.value()).toBeUndefined() },
     { name: ".exists() → false", run: (n) => expect(n.exists()).toBe(false) },
-    { name: ".repo → {}", run: (n) => expect(n.repo).toEqual({}) },
+    { name: ".actions → {}", run: (n) => expect(n.actions).toEqual({}) },
     {
         name: ".load() resolves with itself",
         run: async (n) => {
@@ -99,7 +99,7 @@ runChecks("emptyRepoNode()", () => emptyRepoNode<CustomGraph, Transaction>(), [
             const r = (n as any).subcategory();
             expect(r.exists()).toBe(false);
             expect(r.value()).toBeUndefined();
-            expect(r.repo).toEqual({});
+            expect(r.actions).toEqual({});
         },
     },
     {

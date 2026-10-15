@@ -52,8 +52,6 @@ import {
     EntityNodeList,
     RepoNode,
     RepoNodeList,
-    RepoCustomNode,
-    RepoCustomNodeList,
     EntityGraphMeta,
     RepoGraphMeta,
     TransactionGraph,
@@ -61,14 +59,14 @@ import {
     ValidRepo,
     RepoEntityConfig,
     RepoEntityGraphConfig,
-    RepoEntityHandlers,
 } from "../src/index";
+import { RepoCustomNode, RepoCustomNodeList, RepoEntityHandlers } from "../src/repo/types";
 import { CustomGraph, Transaction, Subcategory } from "../tests/types";
 import { OpenApiGraphDef } from "../tests/repo/openapiClientGraph.test";
 import { Transaction as OpenApiTransaction } from "../tests/repo/generated/client";
 
-export type ConcreteProxyGraph = EntityGraph<CustomGraph>;
-export type ConcreteCoreTxGraph = TransactionGraph<CustomGraph>;
+export type ConcreteEntityGraph = EntityGraph<CustomGraph>;
+export type ConcreteEntityTxGraph = TransactionGraph<CustomGraph>;
 export type ConcreteRepoGraph = RepoGraph<CustomGraph>;
 export type ConcreteRepoTxGraph = RepoTransactionGraph<CustomGraph>;
 export type ConcreteTransactionNode = EntityNode<CustomGraph, Transaction>;
@@ -136,8 +134,10 @@ export type ConcreteSubcategoryRepoHandlers = RepoEntityHandlers<Subcategory>;
 
             console.log("\n📦 EXPORTED TYPES & INTERFACES");
             console.log("--------------------------------------------------------------------------------");
-            for (const exp of exports) {
-                const name = exp.getName();
+            for (const reexport of exports) {
+                const name = reexport.getName();
+                // `export type { X } from "..."` re-exports are alias symbols: resolve to the real declaration
+                const exp = reexport.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(reexport) : reexport;
                 const decl = exp.declarations && exp.declarations[0];
                 if (!decl || (!ts.isTypeAliasDeclaration(decl) && !ts.isInterfaceDeclaration(decl))) continue;
 
@@ -152,8 +152,8 @@ export type ConcreteSubcategoryRepoHandlers = RepoEntityHandlers<Subcategory>;
         console.log("--------------------------------------------------------------------------------");
 
         const targets = [
-            { name: "ConcreteProxyGraph", title: "EntityGraph<CustomGraph> (Proxy Core Graph)" },
-            { name: "ConcreteCoreTxGraph", title: "TransactionGraph<CustomGraph> (Core Transaction Graph)" },
+            { name: "ConcreteEntityGraph", title: "EntityGraph<CustomGraph> (Entity Graph)" },
+            { name: "ConcreteEntityTxGraph", title: "TransactionGraph<CustomGraph> (Entity Transaction Graph)" },
             { name: "ConcreteRepoGraph", title: "RepoGraph<CustomGraph> (Repo-Bound Graph)" },
             { name: "ConcreteRepoTxGraph", title: "RepoTransactionGraph<CustomGraph> (Repo Transaction Graph)" },
             {
@@ -188,7 +188,7 @@ export type ConcreteSubcategoryRepoHandlers = RepoEntityHandlers<Subcategory>;
                 title: "RepoCustomNodeList<OpenApiGraphDef, Transaction> (OpenAPI Custom Transaction Node List)",
                 isList: true,
             },
-            { name: "ConcreteCoreMeta", title: "EntityGraphMeta<CustomGraph> (Core Graph Meta)" },
+            { name: "ConcreteCoreMeta", title: "EntityGraphMeta<CustomGraph> (Entity Graph Meta)" },
             { name: "ConcreteRepoMeta", title: "RepoGraphMeta<CustomGraph> (Repo Graph Meta)" },
             { name: "ConcreteValidRepo", title: "ValidRepo<CustomGraph> (Repo Graph Config)" },
             {

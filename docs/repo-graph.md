@@ -203,10 +203,10 @@ const repo: ValidRepo<AppGraphDef> = {
 };
 
 // Execute node action
-await graph.transaction("tx123").repo.archive();
+await graph.transaction("tx123").actions.archive();
 
 // Execute root action
-await graph.repo.batchImport([...]);
+await graph.meta.actions.batchImport([...]);
 ```
 
 ---

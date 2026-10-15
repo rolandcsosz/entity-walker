@@ -123,14 +123,14 @@ describe("emptyRepoNode drift detection — RepoNode", () => {
     it("transaction repo node", () => {
         const realNode = repoGraph().transaction("tx1");
         assertNoDrift(realNode, emptyRepoNode<CustomGraph, Transaction>(), {
-            skipKeys: new Set(["repo", "graph"]),
+            skipKeys: new Set(["actions", "graph"]),
         });
     });
 
     it("subcategory repo node (has reverse edge)", () => {
         const realNode = repoGraph().subcategory("sub1");
         assertNoDrift(realNode, emptyRepoNode<CustomGraph, Subcategory>(), {
-            skipKeys: new Set(["repo", "graph"]),
+            skipKeys: new Set(["actions", "graph"]),
         });
     });
 });
