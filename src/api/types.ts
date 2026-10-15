@@ -134,14 +134,15 @@ export interface ApiEntityConfig<E extends EntityBase> extends ApiEntityHandlers
 export interface ApiEntityGraphConfig<
     D extends GraphDef<any, any>,
     E extends D["entityModel"][keyof D["entityModel"]] = D["entityModel"][keyof D["entityModel"]],
+    K extends PropertyKey = KeyOf<D, E>,
 > extends ApiEntityConfig<E> {
-    create?(data: unknown, node?: ApiNode<D, E>): ApiHandlerResult<E>;
-    read?(id: E["id"], node?: ApiNode<D, E>): ApiHandlerResult<E>;
-    update?(data: unknown, node?: ApiNode<D, E>): ApiHandlerResult<E>;
-    delete?(id: E["id"], node?: ApiNode<D, E>): ApiHandlerResult<void>;
-    list?(params: any, nodeList?: ApiNodeList<D, E>): ApiHandlerResult<E[]>;
-    actions?: Record<string, (node: ApiNode<D, E>, ...args: any[]) => Promise<any>>;
-    hooks?: ApiEntityHooks<D, KeyOf<D, E> & keyof D["entityModel"] & string>;
+    create?(data: unknown, node?: ApiNodeOf<D, E, K>): ApiHandlerResult<E>;
+    read?(id: E["id"], node?: ApiNodeOf<D, E, K>): ApiHandlerResult<E>;
+    update?(data: unknown, node?: ApiNodeOf<D, E, K>): ApiHandlerResult<E>;
+    delete?(id: E["id"], node?: ApiNodeOf<D, E, K>): ApiHandlerResult<void>;
+    list?(params: any, nodeList?: ApiNodeListOf<D, E, K>): ApiHandlerResult<E[]>;
+    actions?: Record<string, (node: ApiNodeOf<D, E, K>, ...args: any[]) => Promise<any>>;
+    hooks?: ApiEntityHooks<D, K & keyof D["entityModel"] & string>;
 }
 
 export type NewIdFormatter = (entity: string, index: number, data?: any) => string | number;
@@ -153,7 +154,7 @@ export type ValidApi<D extends GraphDef<any, any>> = {
     actions?: Record<string, (graph: any, ...args: any[]) => Promise<any>>;
     autoLoadReferences?: boolean;
 } & {
-    [K in keyof D["entityModel"]]?: ApiEntityGraphConfig<D, D["entityModel"][K]>;
+    [K in keyof D["entityModel"]]?: ApiEntityGraphConfig<D, D["entityModel"][K], K>;
 };
 
 export type ApiGraphOptions<D extends GraphDef<any, any>> = ValidApi<D>;
@@ -175,11 +176,14 @@ type ApiOptions<D extends GraphDef<any, any>> = D extends { api: infer Api }
         : ValidApi<ApiGraphBase<D>>
     : ValidApi<ApiGraphBase<D>>;
 
-type ApiEntityOptions<D extends GraphDef<any, any>, E extends EntityBase> = ApiOptions<D>[KeyOf<D, E> &
-    keyof ApiOptions<D>];
+type ApiEntityOptions<
+    D extends GraphDef<any, any>,
+    E extends EntityBase,
+    K extends PropertyKey = KeyOf<D, E>,
+> = ApiOptions<D>[K & keyof ApiOptions<D>];
 
-type ApiListLoad<D extends GraphDef<any, any>, E extends EntityBase> =
-    ApiEntityOptions<D, E> extends {
+type ApiListLoad<D extends GraphDef<any, any>, E extends EntityBase, K extends PropertyKey = KeyOf<D, E>> =
+    ApiEntityOptions<D, E, K> extends {
         readonly list: (...args: infer P) => any;
     }
         ? P extends []
@@ -189,7 +193,7 @@ type ApiListLoad<D extends GraphDef<any, any>, E extends EntityBase> =
               : (params: P[0], options?: { force?: boolean }) => Promise<ApiNodeList<D, E>>
         : (options?: { force?: boolean }) => Promise<ApiNodeList<D, E>>;
 
-export type ApiNode<D extends GraphDef<any, any>, E extends EntityBase> = {
+export type ApiNodeOf<D extends GraphDef<any, any>, E extends EntityBase, K extends PropertyKey> = {
     value(): E | undefined;
     valueOrThrow(): E;
     exists(): boolean;
@@ -197,16 +201,20 @@ export type ApiNode<D extends GraphDef<any, any>, E extends EntityBase> = {
     info(): NodeDebugInfo;
     load(): Promise<ApiNode<D, E>>;
     delete(): Promise<
-        ApiEntityOptions<D, E> extends { readonly delete: (...args: any[]) => Promise<infer R> } ? R : void | ApiError
+        ApiEntityOptions<D, E, K> extends { readonly delete: (...args: any[]) => Promise<infer R> }
+            ? R
+            : void | ApiError
     >;
     update(
         fn: (entity: E) => Partial<E> | E,
     ): Promise<
-        ApiEntityOptions<D, E> extends { readonly update: (...args: any[]) => Promise<infer R> } ? R : void | ApiError
+        ApiEntityOptions<D, E, K> extends { readonly update: (...args: any[]) => Promise<infer R> }
+            ? R
+            : void | ApiError
     >;
-    api: [0] extends [1 & ApiEntityOptions<D, E>]
+    api: [0] extends [1 & ApiEntityOptions<D, E, K>]
         ? {}
-        : ApiEntityOptions<D, E> extends { readonly actions: infer Actions }
+        : ApiEntityOptions<D, E, K> extends { readonly actions: infer Actions }
           ? [0] extends [1 & Actions]
               ? {}
               : {
@@ -217,20 +225,25 @@ export type ApiNode<D extends GraphDef<any, any>, E extends EntityBase> = {
           : {};
 } & {
     [
-        Rel in [0] extends [1 & D["edges"][KeyOf<D, E>]]
+        Rel in [0] extends [1 & D["edges"][K & keyof D["edges"]]]
             ? never
-            : keyof D["edges"][KeyOf<D, E>] & keyof D["entityModel"]
+            : keyof D["edges"][K & keyof D["edges"]] & keyof D["entityModel"]
     ]: () => ApiNode<D, D["entityModel"][Rel & keyof D["entityModel"]]>;
 } & {
-    [SourceEntity in ReverseKeys<D, KeyOf<D, E>> as `${string & SourceEntity}Nodes`]: () => ApiNodeList<
+    [SourceEntity in ReverseKeys<D, K & keyof D["entityModel"]> as `${string & SourceEntity}Nodes`]: () => ApiNodeList<
         D,
         D["entityModel"][SourceEntity & keyof D["entityModel"]]
     >;
 };
 
+export type ApiNode<D extends GraphDef<any, any>, E extends EntityBase> = ApiNodeOf<D, E, KeyOf<D, E>>;
+
 export type ApiCustomNode<D extends GraphDef<any, any>, E extends EntityBase> = ApiNode<D, E>;
 
-export type ApiNodeList<D extends GraphDef<any, any>, E extends EntityBase> = ApiNode<D, E>[] & {
+export type ApiNodeListOf<D extends GraphDef<any, any>, E extends EntityBase, K extends PropertyKey> = ApiNode<
+    D,
+    E
+>[] & {
     entities(): E[];
     select<R>(fn: (entity: E) => R): R[];
     ids(): (string | number)[];
@@ -247,19 +260,21 @@ export type ApiNodeList<D extends GraphDef<any, any>, E extends EntityBase> = Ap
     scoped(): ApiNodeList<D, E>;
     resetScope(): ApiNodeList<D, E>;
     info(): ListDebugInfo;
-    load: ApiListLoad<D, E>;
+    load: ApiListLoad<D, E, K>;
 } & {
     [
-        Rel in [0] extends [1 & D["edges"][KeyOf<D, E>]]
+        Rel in [0] extends [1 & D["edges"][K & keyof D["edges"]]]
             ? never
-            : keyof D["edges"][KeyOf<D, E>] & keyof D["entityModel"] as `${string & Rel}Nodes`
+            : keyof D["edges"][K & keyof D["edges"]] & keyof D["entityModel"] as `${string & Rel}Nodes`
     ]: () => ApiNodeList<D, D["entityModel"][Rel & keyof D["entityModel"]]>;
 } & {
-    [SourceEntity in ReverseKeys<D, KeyOf<D, E>> as `${string & SourceEntity}Nodes`]: () => ApiNodeList<
+    [SourceEntity in ReverseKeys<D, K & keyof D["entityModel"]> as `${string & SourceEntity}Nodes`]: () => ApiNodeList<
         D,
         D["entityModel"][SourceEntity & keyof D["entityModel"]]
     >;
 };
+
+export type ApiNodeList<D extends GraphDef<any, any>, E extends EntityBase> = ApiNodeListOf<D, E, KeyOf<D, E>>;
 
 export type ApiCustomNodeList<D extends GraphDef<any, any>, E extends EntityBase> = ApiNodeList<D, E>;
 

@@ -36,17 +36,25 @@ export interface GraphDef<EM extends EntityMap = EntityMap, E extends GraphEdges
     edges: E;
 }
 
-export type ReverseKeys<D extends GraphDef<any, any>, TargetKey extends keyof D["entityModel"]> = {
-    [SourceKey in keyof D["edges"] & keyof D["entityModel"]]: {
-        [RelName in keyof D["edges"][SourceKey] & keyof D["entityModel"]]: RelName extends TargetKey
-            ? [0] extends [1 & D["edges"][SourceKey][RelName]]
-                ? never
-                : D["edges"][SourceKey][RelName] extends { bidirectional: true }
-                  ? SourceKey
-                  : never
-            : never;
-    }[keyof D["edges"][SourceKey] & keyof D["entityModel"]];
-}[keyof D["edges"] & keyof D["entityModel"]];
+type BidirectionalPairs<EM, Ed> = {
+    [SourceKey in keyof Ed & keyof EM]: {
+        [RelName in keyof Ed[SourceKey] & keyof EM]: [0] extends [1 & Ed[SourceKey][RelName]]
+            ? never
+            : Ed[SourceKey][RelName] extends { bidirectional: true }
+              ? { s: SourceKey; t: RelName }
+              : never;
+    }[keyof Ed[SourceKey] & keyof EM];
+}[keyof Ed & keyof EM];
+
+type SourcesOf<Pair, TargetKey> = Pair extends { s: infer S; t: infer T } ? (T extends TargetKey ? S : never) : never;
+
+type ReverseKeysOf<EM, Ed, TargetKey> = SourcesOf<BidirectionalPairs<EM, Ed>, TargetKey>;
+
+export type ReverseKeys<D extends GraphDef<any, any>, TargetKey extends keyof D["entityModel"]> = ReverseKeysOf<
+    D["entityModel"],
+    D["edges"],
+    TargetKey
+>;
 
 export type AllIncomingSourceKeys<D extends GraphDef<any, any>, TargetKey extends keyof D["entityModel"]> = {
     [SourceKey in keyof D["edges"] & keyof D["entityModel"]]: TargetKey extends keyof D["edges"][SourceKey]
@@ -58,9 +66,11 @@ export type AllIncomingSourceKeys<D extends GraphDef<any, any>, TargetKey extend
 
 type IsEqual<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 
-export type KeyOf<D extends GraphDef<any, any>, E> = {
-    [K in keyof D["entityModel"]]: IsEqual<D["entityModel"][K], E> extends true ? K : never;
-}[keyof D["entityModel"]];
+type KeyOfEntity<EM, E> = {
+    [K in keyof EM]: IsEqual<EM[K], E> extends true ? K : never;
+}[keyof EM];
+
+export type KeyOf<D extends GraphDef<any, any>, E> = KeyOfEntity<D["entityModel"], E>;
 
 export type EntityNodeList<D extends GraphDef<any, any>, E extends EntityBase> = EntityNode<D, E>[] & {
     entities(): E[];
