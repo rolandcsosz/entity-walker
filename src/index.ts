@@ -1,28 +1,27 @@
 import { createGraph as createCoreGraph } from "./core/graph";
-import { createApiGraph } from "./api/graph";
+import { createRepoGraph } from "./repo/graph";
 import { GraphDef, EntityMap, GraphEdges, EntityGraph } from "./core/types";
-import { ApiGraph, ApiGraphDef } from "./api/types";
+import { RepoGraph, RepoGraphDef } from "./repo/types";
 
 export * from "./core/types";
-export * from "./core/graphNoProxy";
-export { emptyNode, emptyNodeList, emptyNodeNoProxy, emptyNodeListNoProxy } from "./core/helpers";
-export { emptyApiNode, emptyApiNodeList } from "./api/helpers";
-export * from "./api/types";
+export { emptyNode, emptyNodeList } from "./core/helpers";
+export { emptyRepoNode, emptyRepoNodeList } from "./repo/helpers";
+export * from "./repo/types";
 
 export function createGraph<D extends GraphDef<any, any>>(config: {
     entities?: Partial<{ [K in keyof D["entityModel"]]: D["entityModel"][K][] }>;
     edges: D["edges"];
 }): EntityGraph<D>;
 
-export function createGraph<D extends ApiGraphDef<any, any, any>>(config: {
+export function createGraph<D extends RepoGraphDef<any, any, any>>(config: {
     entities?: Partial<{ [K in keyof D["entityModel"]]: D["entityModel"][K][] }>;
     edges: D["edges"];
-    api: D["api"];
-}): ApiGraph<D>;
+    repo: D["repo"];
+}): RepoGraph<D>;
 
 export function createGraph(config: any): any {
-    if (config?.api) {
-        return createApiGraph(config);
+    if (config?.repo) {
+        return createRepoGraph(config);
     }
     return createCoreGraph(config);
 }

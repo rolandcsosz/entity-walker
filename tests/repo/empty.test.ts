@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { CustomGraph, Transaction } from "../types";
-import { emptyApiNode, emptyApiNodeList } from "../../src/api/helpers";
+import { emptyRepoNode, emptyRepoNodeList } from "../../src/repo/helpers";
 
 type Check<T> = {
     name: string;
@@ -17,7 +17,7 @@ function runChecks<T>(label: string, factory: () => T, checks: Check<T>[]) {
     });
 }
 
-runChecks("emptyApiNodeList()", () => emptyApiNodeList<CustomGraph, Transaction>(), [
+runChecks("emptyRepoNodeList()", () => emptyRepoNodeList<CustomGraph, Transaction>(), [
     { name: "is an empty array", run: (l) => expect(l).toHaveLength(0) },
     { name: ".entities() → []", run: (l) => expect(l.entities()).toEqual([]) },
     { name: ".ids() → []", run: (l) => expect(l.ids()).toEqual([]) },
@@ -62,10 +62,10 @@ runChecks("emptyApiNodeList()", () => emptyApiNodeList<CustomGraph, Transaction>
     { name: "deep *Nodes() chaining", run: (l) => expect((l as any).aNodes().bNodes().cNodes().isEmpty()).toBe(true) },
 ]);
 
-runChecks("emptyApiNode()", () => emptyApiNode<CustomGraph, Transaction>(), [
+runChecks("emptyRepoNode()", () => emptyRepoNode<CustomGraph, Transaction>(), [
     { name: ".value() → undefined", run: (n) => expect(n.value()).toBeUndefined() },
     { name: ".exists() → false", run: (n) => expect(n.exists()).toBe(false) },
-    { name: ".api → {}", run: (n) => expect(n.api).toEqual({}) },
+    { name: ".repo → {}", run: (n) => expect(n.repo).toEqual({}) },
     {
         name: ".load() resolves with itself",
         run: async (n) => {
@@ -99,7 +99,7 @@ runChecks("emptyApiNode()", () => emptyApiNode<CustomGraph, Transaction>(), [
             const r = (n as any).subcategory();
             expect(r.exists()).toBe(false);
             expect(r.value()).toBeUndefined();
-            expect(r.api).toEqual({});
+            expect(r.repo).toEqual({});
         },
     },
     {
@@ -123,7 +123,7 @@ runChecks("emptyApiNode()", () => emptyApiNode<CustomGraph, Transaction>(), [
         },
     },
     {
-        name: "*Nodes rel → empty api node list",
+        name: "*Nodes rel → empty repo node list",
         run: (n) => {
             const l = (n as any).transactionNodes();
             expect(l).toHaveLength(0);

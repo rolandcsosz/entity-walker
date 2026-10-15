@@ -7,8 +7,6 @@ import {
     GraphDef,
     EntityNode,
     EntityBase,
-    EntityNodeNoProxy,
-    EntityNodeListNoProxy,
     ListDebugInfo,
 } from "./types";
 export const NODE_PROP = Symbol("entity-walker:internal");
@@ -404,7 +402,7 @@ export function buildCore<EM extends EntityMap, E extends GraphEdges<EM>>(
 
 /**
  * Returns the shared `checkRelationTargets`, `insert`, and `update` helpers
- * that are identical between the proxy and non-proxy graph implementations.
+ * shared by the graph implementation.
  */
 export function buildMutations<EM extends EntityMap, E extends GraphEdges<EM>>(
     core: CoreData<EM>,
@@ -577,57 +575,4 @@ export function emptyNode<G extends GraphDef<any, any>, E extends EntityBase>():
     });
 
     return proxyNode;
-}
-
-export function emptyNodeListNoProxy<G extends GraphDef<any, any>, E extends EntityBase>(): EntityNodeListNoProxy<
-    G,
-    E
-> {
-    const list: any = [];
-    const def = (name: string, val: any) => Object.defineProperty(list, name, { value: val, enumerable: false });
-
-    def("entities", () => []);
-    def("select", (_fn: (entity: E) => any) => []);
-    def("ids", () => []);
-    def("first", () => undefined);
-    def("findEntity", (_predicate: (entity: E) => boolean) => undefined);
-    def("findNode", (_predicate: (entity: E) => boolean) => undefined);
-    def("isEmpty", () => true);
-    def("isNotEmpty", () => false);
-    def("unique", () => list);
-    def("where", (_where: (entity: E) => boolean) => list);
-    def("whereNode", (_where: (node: any) => boolean) => list);
-    def("intersect", (_other: any) => list);
-    def("with", (fn: (self: any) => any) => fn(list));
-    def("scoped", () => list);
-    def("resetScope", () => list);
-    def("info", () => ({ type: "unknown", length: 0, scope: null }));
-    def("to", (rel: string) => {
-        if (rel.endsWith("Nodes")) return list;
-        return emptyNodeNoProxy();
-    });
-
-    return list as any;
-}
-
-export function emptyNodeNoProxy<G extends GraphDef<any, any>, E extends EntityBase>(): EntityNodeNoProxy<G, E> {
-    const nodeObj: any = {
-        value: () => undefined,
-        valueOrThrow: () => {
-            throw new Error("Empty node has no value");
-        },
-        exists: () => false,
-        path: () => ["(empty)"],
-        info: () => ({ type: "unknown", id: null, exists: false, path: [], value: undefined }),
-        delete: () => {},
-        deleteCascade: () => {},
-        update: () => {},
-    };
-
-    nodeObj.to = (rel: string) => {
-        if (typeof rel === "string" && rel.endsWith("Nodes")) return emptyNodeListNoProxy();
-        return nodeObj;
-    };
-
-    return nodeObj as any;
 }

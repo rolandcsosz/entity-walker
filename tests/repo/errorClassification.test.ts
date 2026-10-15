@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createGraph, ApiError, ApiGraphDef, GraphEdges, ValidApi, ValidSchema, GraphDef } from "../../src";
+import { createGraph, RepoError, RepoGraphDef, GraphEdges, ValidRepo, ValidSchema, GraphDef } from "../../src";
 import { baseEntities } from "../shared";
 import { CustomGraph, Schema, edges } from "../types";
 
@@ -11,14 +11,14 @@ type ErrSchema = ValidSchema<{
 const noEdges = {} as const satisfies GraphEdges<ErrSchema>;
 type ErrGraph = GraphDef<ErrSchema, typeof noEdges>;
 
-function makeErrGraph<A extends ValidApi<ErrGraph>>(api: A) {
-    type Def = ApiGraphDef<ErrSchema, typeof noEdges, A>;
-    return createGraph<Def>({ entities: {}, edges: noEdges, api });
+function makeErrGraph<A extends ValidRepo<ErrGraph>>(repo: A) {
+    type Def = RepoGraphDef<ErrSchema, typeof noEdges, A>;
+    return createGraph<Def>({ entities: {}, edges: noEdges, repo });
 }
 
-function makeTxGraph<A extends ValidApi<CustomGraph>>(api: A) {
-    type Def = ApiGraphDef<Schema, typeof edges, A>;
-    return createGraph<Def>({ entities: structuredClone(baseEntities), edges, api });
+function makeTxGraph<A extends ValidRepo<CustomGraph>>(repo: A) {
+    type Def = RepoGraphDef<Schema, typeof edges, A>;
+    return createGraph<Def>({ entities: structuredClone(baseEntities), edges, repo });
 }
 
 describe("successful payloads are never mistaken for errors", () => {
@@ -85,9 +85,9 @@ describe("successful payloads are never mistaken for errors", () => {
 describe("error-shaped results are still errors", () => {
     it("returned { message, status: 4xx } is a non-transient error that rolls back", async () => {
         const g = makeTxGraph({
-            transaction: { update: async () => ({ message: "Not found", status: 404 }) as ApiError },
+            transaction: { update: async () => ({ message: "Not found", status: 404 }) as RepoError },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
         expect(err.status).toBe(404);
         expect(err.isTransient).toBe(false);
         expect(g.transaction("tx1").value()?.amount).toBeUndefined();
@@ -96,9 +96,9 @@ describe("error-shaped results are still errors", () => {
 
     it("returned status-only object is an error", async () => {
         const g = makeTxGraph({
-            transaction: { update: async () => ({ status: 503 }) as ApiError },
+            transaction: { update: async () => ({ status: 503 }) as RepoError },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
         expect(err.isTransient).toBe(true);
         expect(g.meta.pendingChanges()).toHaveLength(1);
     });
@@ -106,17 +106,17 @@ describe("error-shaped results are still errors", () => {
     it("returned error object with extra custom fields is exposed through err.raw", async () => {
         const g = makeTxGraph({
             isTransientError: (err) => err.raw?.retryable === true,
-            transaction: { update: async () => ({ message: "busy", retryable: true }) as unknown as ApiError },
+            transaction: { update: async () => ({ message: "busy", retryable: true }) as unknown as RepoError },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
         expect(err.isTransient).toBe(true);
     });
 
     it("a returned Error instance is an error", async () => {
         const g = makeTxGraph({
-            transaction: { update: async () => new Error("nope") as unknown as ApiError },
+            transaction: { update: async () => new Error("nope") as unknown as RepoError },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
         expect(err.message).toBe("nope");
     });
 });
@@ -130,7 +130,7 @@ describe("thrown errors without a status are not transient by default", () => {
                 },
             },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 5 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 5 }))) as RepoError;
         expect(err.message).toContain("validation failed");
         expect(err.isTransient).toBe(false);
         expect(g.meta.pendingChanges()).toHaveLength(0);
@@ -146,7 +146,7 @@ describe("thrown errors without a status are not transient by default", () => {
             },
         });
         const res = await g.createTransaction({ subcategoryId: "sub1" });
-        expect((res as unknown as ApiError).isTransient).toBe(false);
+        expect((res as unknown as RepoError).isTransient).toBe(false);
         expect(g.meta.pendingChanges()).toHaveLength(0);
     });
 
@@ -158,7 +158,7 @@ describe("thrown errors without a status are not transient by default", () => {
                 },
             },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 5 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 5 }))) as RepoError;
         expect(err.isTransient).toBe(true);
         expect(g.meta.pendingChanges()).toHaveLength(1);
         expect(g.transaction("tx1").value()?.amount).toBe(5);
@@ -170,8 +170,8 @@ describe("thrown errors without a status are not transient by default", () => {
         };
         const g503 = makeTxGraph({ transaction: { update: async () => fail(503)() } });
         const g422 = makeTxGraph({ transaction: { update: async () => fail(422)() } });
-        const e503 = (await g503.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
-        const e422 = (await g422.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
+        const e503 = (await g503.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
+        const e422 = (await g422.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
         expect(e503.isTransient).toBe(true);
         expect(e422.isTransient).toBe(false);
     });
@@ -184,7 +184,7 @@ describe("thrown errors without a status are not transient by default", () => {
                 },
             },
         });
-        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as ApiError;
+        const err = (await g.transaction("tx1").update((t) => ({ ...t, amount: 1 }))) as RepoError;
         expect(err.isTransient).toBe(true);
     });
 });

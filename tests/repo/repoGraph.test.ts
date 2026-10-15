@@ -1,25 +1,25 @@
 import { describe, it, expect } from "vitest";
 import {
     createGraph,
-    ApiGraphDef,
-    ValidApi,
-    ApiError,
-    ApiGraphEvent,
-    ApiNode,
-    ApiGraph,
+    RepoGraphDef,
+    ValidRepo,
+    RepoError,
+    RepoGraphEvent,
+    RepoNode,
+    RepoGraph,
     GraphDef,
-    ApiNodeList,
+    RepoNodeList,
 } from "../../src";
 import { edges, Transaction, Subcategory, MainCategory, ExpenseType, IncomeType, Schema, CustomGraph } from "../types";
 import { baseEntities } from "../shared";
-import { getApiGraph } from "./openapiClientGraph.test";
+import { getRepoGraph } from "./openapiClientGraph.test";
 
-describe("API-Bound Graph Wrapper (Handlers)", () => {
+describe("Repo-Bound Graph Wrapper (Handlers)", () => {
     it("handles optimistic update and automatic transaction rollback on failure", async () => {
         let shouldFail = false;
         let handlerCalled = 0;
 
-        const api = {
+        const repo = {
             transaction: {
                 update: async (data: any) => {
                     handlerCalled++;
@@ -29,21 +29,21 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                     return data;
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        await apiGraph.transaction("tx1").update((tx) => ({ ...tx, subcategoryId: "sub2" }));
-        expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub2");
+        await repoGraph.transaction("tx1").update((tx) => ({ ...tx, subcategoryId: "sub2" }));
+        expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub2");
         expect(handlerCalled).toBe(1);
 
         shouldFail = true;
-        const err = await apiGraph.transaction("tx1").update((tx) => ({ ...tx, subcategoryId: "sub3" }));
+        const err = await repoGraph.transaction("tx1").update((tx) => ({ ...tx, subcategoryId: "sub3" }));
         expect(err).toEqual(expect.objectContaining({ message: "Network Error" }));
         expect(handlerCalled).toBe(2);
     });
@@ -52,7 +52,7 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
         let shouldFail = false;
         let handlerCalled = 0;
 
-        const api = {
+        const repo = {
             transaction: {
                 delete: async (id: string) => {
                     handlerCalled++;
@@ -61,72 +61,72 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                     }
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        expect(apiGraph.transaction("tx3").exists()).toBe(true);
-        await apiGraph.transaction("tx3").delete();
-        expect(apiGraph.transaction("tx3").exists()).toBe(false);
+        expect(repoGraph.transaction("tx3").exists()).toBe(true);
+        await repoGraph.transaction("tx3").delete();
+        expect(repoGraph.transaction("tx3").exists()).toBe(false);
         expect(handlerCalled).toBe(1);
 
         shouldFail = true;
-        expect(apiGraph.transaction("tx2").exists()).toBe(true);
-        const err = await apiGraph.transaction("tx2").delete();
+        expect(repoGraph.transaction("tx2").exists()).toBe(true);
+        const err = await repoGraph.transaction("tx2").delete();
         expect(err).toEqual(expect.objectContaining({ message: "Network Error" }));
         expect(handlerCalled).toBe(2);
     });
 
     it("supports create operations", async () => {
         let handlerCalled = 0;
-        const api = {
+        const repo = {
             transaction: {
                 create: async (data: any) => {
                     handlerCalled++;
                     return { id: "tx_new", subcategoryId: data.subcategoryId };
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
-        const node = await apiGraph.createTransaction({ subcategoryId: "sub1" });
+        const node = await repoGraph.createTransaction({ subcategoryId: "sub1" });
 
         expect(node.value()?.id).toBe("tx_new");
         expect(node.value()?.subcategoryId).toBe("sub1");
-        expect(apiGraph.transaction("tx_new").exists()).toBe(true);
+        expect(repoGraph.transaction("tx_new").exists()).toBe(true);
         expect(handlerCalled).toBe(1);
     });
 
     it("supports root-level create helpers like createTransaction(data)", async () => {
         let createCalledWith: Partial<Transaction> | null = null;
 
-        const api = {
+        const repo = {
             transaction: {
                 create: async (data: any) => {
                     createCalledWith = data;
                     return { id: data.id ?? "tx1", ...data } as any;
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        await apiGraph.createTransaction({
+        await repoGraph.createTransaction({
             id: "tx1",
             subcategoryId: "sub2",
             amount: 75,
@@ -137,12 +137,12 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
             subcategoryId: "sub2",
             amount: 75,
         });
-        expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub2");
+        expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub2");
     });
 
     it("supports lazy loading a missing node via load()", async () => {
         let handlerCalled = 0;
-        const api = {
+        const repo = {
             transaction: {
                 read: async (id: string) => {
                     handlerCalled++;
@@ -152,15 +152,15 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                     throw new Error("Not Found");
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
-        const ghostNode = apiGraph.transaction("tx_ghost");
+        const ghostNode = repoGraph.transaction("tx_ghost");
 
         expect(ghostNode.exists()).toBe(false);
         await ghostNode.load();
@@ -172,7 +172,7 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
     it("handles list fetch and query caching (without params)", async () => {
         let requestCount = 0;
 
-        const api = {
+        const repo = {
             transaction: {
                 list: async () => {
                     requestCount++;
@@ -182,10 +182,10 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                     ] as Transaction[];
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: {
                 transaction: [] as Transaction[],
                 subcategory: [] as Subcategory[],
@@ -194,16 +194,16 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                 incomeType: [] as IncomeType[],
             },
             edges,
-            api,
+            repo,
         });
 
-        const newGraph = getApiGraph();
+        const newGraph = getRepoGraph();
 
-        const list1 = await apiGraph.transactionNodes().load();
+        const list1 = await repoGraph.transactionNodes().load();
         expect(list1.ids()).toEqual(["t1", "t2"]);
         expect(requestCount).toBe(1);
 
-        const list1Cache = await apiGraph.transactionNodes().load();
+        const list1Cache = await repoGraph.transactionNodes().load();
         expect(list1Cache.ids()).toEqual(["t1", "t2"]);
         expect(requestCount).toBe(1);
     });
@@ -212,9 +212,9 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
         let requestCount = 0;
         let receivedListIds: (string | number)[] = [];
 
-        const api = {
+        const repo = {
             transaction: {
-                list: async (params: { subcategoryId: string }, list?: ApiNodeList<CustomGraph, Transaction>) => {
+                list: async (params: { subcategoryId: string }, list?: RepoNodeList<CustomGraph, Transaction>) => {
                     requestCount++;
                     receivedListIds = list?.ids() ?? [];
                     return [
@@ -223,10 +223,10 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                     ] as Transaction[];
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: {
                 transaction: [] as Transaction[],
                 subcategory: [] as Subcategory[],
@@ -235,18 +235,18 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                 incomeType: [] as IncomeType[],
             },
             edges,
-            api,
+            repo,
         });
 
-        const filtered = await apiGraph.transactionNodes().load({ subcategoryId: "sub1" });
+        const filtered = await repoGraph.transactionNodes().load({ subcategoryId: "sub1" });
         expect(filtered.ids()).toEqual(["t_sub1_1", "t_sub1_2"]);
         expect(receivedListIds).toEqual([]);
 
-        const cached = await apiGraph.transactionNodes().load({ subcategoryId: "sub1" });
+        const cached = await repoGraph.transactionNodes().load({ subcategoryId: "sub1" });
         expect(cached.ids()).toEqual(["t_sub1_1", "t_sub1_2"]);
         expect(requestCount).toBe(1);
 
-        const other = await apiGraph.transactionNodes().load({ subcategoryId: "sub2" });
+        const other = await repoGraph.transactionNodes().load({ subcategoryId: "sub2" });
         expect(other.ids()).toEqual(["t_sub2_1", "t_sub2_2"]);
         expect(requestCount).toBe(2);
     });
@@ -254,40 +254,40 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
     it("passes optional entity nodes to standard entity handlers", async () => {
         const handlerNodes: Record<string, { exists?: boolean; value?: Transaction }> = {};
 
-        const api = {
+        const repo = {
             transaction: {
                 create: async (
                     data: Omit<Transaction, "id"> & { id: string },
-                    node?: ApiNode<CustomGraph, Transaction>,
+                    node?: RepoNode<CustomGraph, Transaction>,
                 ) => {
                     handlerNodes.create = { exists: node?.exists(), value: node?.value() };
                     return { id: data.id, subcategoryId: data.subcategoryId } as Transaction;
                 },
-                read: async (id: string, node?: ApiNode<CustomGraph, Transaction>) => {
+                read: async (id: string, node?: RepoNode<CustomGraph, Transaction>) => {
                     handlerNodes.read = { exists: node?.exists(), value: node?.value() };
                     return { id, subcategoryId: "sub2" } as Transaction;
                 },
-                update: async (data: Transaction, node?: ApiNode<CustomGraph, Transaction>) => {
+                update: async (data: Transaction, node?: RepoNode<CustomGraph, Transaction>) => {
                     handlerNodes.update = { exists: node?.exists(), value: node?.value() };
                     return data;
                 },
-                delete: async (id: string, node?: ApiNode<CustomGraph, Transaction>) => {
+                delete: async (id: string, node?: RepoNode<CustomGraph, Transaction>) => {
                     handlerNodes.delete = { exists: node?.exists(), value: node?.value() };
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        await apiGraph.createTransaction({ id: "tx_node", subcategoryId: "sub1" });
-        await apiGraph.transaction("tx1").load();
-        await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 123 }));
-        await apiGraph.transaction("tx2").delete();
+        await repoGraph.createTransaction({ id: "tx_node", subcategoryId: "sub1" });
+        await repoGraph.transaction("tx1").load();
+        await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 123 }));
+        await repoGraph.transaction("tx2").delete();
 
         expect(handlerNodes.create.exists).toBe(false);
         expect(handlerNodes.read.exists).toBe(true);
@@ -299,92 +299,92 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
     });
 
     it("respects custom node actions", async () => {
-        const api = {
+        const repo = {
             transaction: {
                 actions: {
-                    vmi: async (node: ApiNode<CustomGraph, Transaction>, vmi: string) => {},
-                    archive: async (node: ApiNode<CustomGraph, Transaction>) => {
+                    vmi: async (node: RepoNode<CustomGraph, Transaction>, vmi: string) => {},
+                    archive: async (node: RepoNode<CustomGraph, Transaction>) => {
                         await node.update((tx) => ({ ...tx, archived: true }));
                         return { ok: true };
                     },
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        const node = apiGraph.transaction("tx1");
-        const res = await node.api.archive();
-        await node.api.vmi("");
+        const node = repoGraph.transaction("tx1");
+        const res = await node.repo.archive();
+        await node.repo.vmi("");
 
         expect(res).toEqual({ ok: true });
         expect(node.value()?.archived).toBe(true);
     });
 
     it("respects root-level graph actions", async () => {
-        const api = {
+        const repo = {
             actions: {
-                batchImport: async (graph: ApiGraph<CustomGraph>, data: Transaction[]) => {
+                batchImport: async (graph: RepoGraph<CustomGraph>, data: Transaction[]) => {
                     graph.meta.sync({ transaction: data }, { mode: "merge" });
                     return { imported: data.length };
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        const res = await apiGraph.meta.api.batchImport([
+        const res = await repoGraph.meta.repo.batchImport([
             { id: "tx_batch_1", subcategoryId: "sub1" },
             { id: "tx_batch_2", subcategoryId: "sub2" },
         ]);
 
         expect(res).toEqual({ imported: 2 });
-        expect(apiGraph.transaction("tx_batch_1").exists()).toBe(true);
-        expect(apiGraph.transaction("tx_batch_2").exists()).toBe(true);
+        expect(repoGraph.transaction("tx_batch_1").exists()).toBe(true);
+        expect(repoGraph.transaction("tx_batch_2").exists()).toBe(true);
     });
-    it("supports ValidApi for type-safe external configuration", async () => {
+    it("supports ValidRepo for type-safe external configuration", async () => {
         type ArrayToSingularMap<T> = { [K in keyof T]: T[K] extends (infer U)[] ? U : T[K] };
         type MyGraphDef = GraphDef<ArrayToSingularMap<typeof baseEntities>, typeof edges>;
 
-        const apiOptions = {
+        const repoOptions = {
             transaction: {
                 create: async (data: Omit<Transaction, "id"> & { id?: string }) => {
                     return { id: "tx_external", subcategoryId: data.subcategoryId } as Transaction;
                 },
             },
             actions: {
-                customGraphAction: async (graph: ApiGraph<MyGraphDef>, value: string) => {
+                customGraphAction: async (graph: RepoGraph<MyGraphDef>, value: string) => {
                     return `external-${value}`;
                 },
             },
-        } as const satisfies ValidApi<MyGraphDef>;
+        } as const satisfies ValidRepo<MyGraphDef>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof apiOptions>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repoOptions>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api: apiOptions,
+            repo: repoOptions,
         });
 
-        const node = await apiGraph.createTransaction({ subcategoryId: "sub1" });
+        const node = await repoGraph.createTransaction({ subcategoryId: "sub1" });
         expect(node.value()?.id).toBe("tx_external");
 
-        const actionResult = await apiGraph.meta.api.customGraphAction("test");
+        const actionResult = await repoGraph.meta.repo.customGraphAction("test");
         expect(actionResult).toBe("external-test");
     });
 
-    it("ensures id parameters and fetch return types are strictly typed in ValidApi", async () => {
-        const api = {
+    it("ensures id parameters and fetch return types are strictly typed in ValidRepo", async () => {
+        const repo = {
             transaction: {
                 read: async (id: string) => {
                     return { id, subcategoryId: "sub1" } as Transaction;
@@ -397,39 +397,39 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                 },
                 delete: async (id: string) => {},
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        await apiGraph.transaction("tx1").load();
-        expect(apiGraph.transaction("tx1").value()?.id).toBe("tx1");
+        await repoGraph.transaction("tx1").load();
+        expect(repoGraph.transaction("tx1").value()?.id).toBe("tx1");
     });
 
     it("passes entity data to update handler", async () => {
         let updateCalledWith: { data: Partial<Transaction> } = { data: {} };
 
-        const api = {
+        const repo = {
             transaction: {
                 update: async (data: any) => {
                     updateCalledWith = { data };
                     return undefined;
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 99 }));
+        await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 99 }));
         expect(updateCalledWith).toEqual({
             data: { id: "tx1", subcategoryId: "sub1", amount: 99 },
         });
@@ -437,36 +437,36 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
     });
 
     it("includes pending deltas in full graph snapshot and restores them via restore()", async () => {
-        const api = {
+        const repo = {
             transaction: {
                 delete: async () => {
-                    return { message: "Offline", isTransient: true } as ApiError;
+                    return { message: "Offline", isTransient: true } as RepoError;
                 },
             },
-        } as const satisfies ValidApi<CustomGraph>;
+        } as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const apiGraph = createGraph<CustomApiGraphDef>({
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const repoGraph = createGraph<CustomRepoGraphDef>({
             entities: structuredClone(baseEntities),
             edges,
-            api,
+            repo,
         });
 
-        await apiGraph.transaction("tx1").delete();
-        expect(apiGraph.meta.pendingChanges().length).toBe(1);
+        await repoGraph.transaction("tx1").delete();
+        expect(repoGraph.meta.pendingChanges().length).toBe(1);
 
-        const snap = apiGraph.meta.snapshot();
+        const snap = repoGraph.meta.snapshot();
         expect(snap.entities).toBeDefined();
         expect(snap.pendingDeltas.length).toBe(1);
         expect(snap.pendingDeltas[0].op).toBe("delete");
 
-        const apiFresh = {} as const satisfies ValidApi<CustomGraph>;
+        const repoFresh = {} as const satisfies ValidRepo<CustomGraph>;
 
-        type CustomFreshGraphDef = ApiGraphDef<Schema, typeof edges, typeof apiFresh>;
+        type CustomFreshGraphDef = RepoGraphDef<Schema, typeof edges, typeof repoFresh>;
         const freshGraph = createGraph<CustomFreshGraphDef>({
             entities: { ...structuredClone(baseEntities), transaction: [] as Transaction[] },
             edges,
-            api: apiFresh,
+            repo: repoFresh,
         });
         expect(freshGraph.meta.pendingChanges().length).toBe(0);
 
@@ -475,12 +475,12 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
         expect(freshGraph.meta.pendingChanges()[0].op).toBe("delete");
     });
 
-    describe("Multi-Entity API Transactions (tx.commit() and tx.rollback())", () => {
+    describe("Multi-Entity Repo Transactions (tx.commit() and tx.rollback())", () => {
         it("stages multiple entity mutations in a transaction and pushes them on commit()", async () => {
             const updatedTransactions: Transaction[] = [];
             const updatedSubcategories: Subcategory[] = [];
 
-            const api = {
+            const repo = {
                 transaction: {
                     update: async (data: any) => {
                         updatedTransactions.push(data);
@@ -491,20 +491,20 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                         updatedSubcategories.push(data);
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const tx = apiGraph.meta.beginTransaction();
+            const tx = repoGraph.meta.beginTransaction();
             await tx.transaction("tx1").update((t) => ({ ...t, subcategoryId: "sub2" }));
             await tx.subcategory("sub1").update((s) => ({ ...s, name: "Renamed Sub" }));
 
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
             expect(tx.transaction("tx1").value()?.subcategoryId).toBe("sub2");
             expect(updatedTransactions.length).toBe(0);
 
@@ -512,79 +512,79 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
             expect(res.success).toBe(true);
             expect(updatedTransactions.length).toBe(1);
             expect(updatedSubcategories.length).toBe(1);
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub2");
-            expect(apiGraph.subcategory("sub1").value()?.name).toBe("Renamed Sub");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub2");
+            expect(repoGraph.subcategory("sub1").value()?.name).toBe("Renamed Sub");
         });
 
         it("discards uncommitted changes on rollback() without sending network requests", async () => {
-            let apiCalled = false;
-            const api = {
+            let repoCalled = false;
+            const repo = {
                 transaction: {
                     update: async () => {
-                        apiCalled = true;
+                        repoCalled = true;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const tx = apiGraph.meta.beginTransaction();
+            const tx = repoGraph.meta.beginTransaction();
             await tx.transaction("tx1").update((t) => ({ ...t, subcategoryId: "sub2" }));
             tx.rollback();
 
-            expect(apiCalled).toBe(false);
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
+            expect(repoCalled).toBe(false);
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
         });
 
         it("rolls back local changes when commit() encounters a permanent server error", async () => {
-            const api = {
+            const repo = {
                 transaction: {
                     update: async () => {
-                        return { message: "Validation error", status: 400, isTransient: false } as ApiError;
+                        return { message: "Validation error", status: 400, isTransient: false } as RepoError;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const tx = apiGraph.meta.beginTransaction();
+            const tx = repoGraph.meta.beginTransaction();
             await tx.transaction("tx1").update((t) => ({ ...t, subcategoryId: "sub2" }));
 
             const res = await tx.commit();
             expect(res.success).toBe(false);
             expect(res.error?.status).toBe(400);
 
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
         });
 
         it("supports nested transactions — inner commit merges into outer transaction without HTTP calls", async () => {
             const updatedTransactions: Transaction[] = [];
-            const api = {
+            const repo = {
                 transaction: {
                     update: async (data: any) => {
                         updatedTransactions.push(data);
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const txOuter = apiGraph.meta.beginTransaction();
+            const txOuter = repoGraph.meta.beginTransaction();
             const txInner = txOuter.meta.beginTransaction();
 
             await txInner.transaction("tx1").update((t) => ({ ...t, subcategoryId: "sub_inner" }));
@@ -594,80 +594,80 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
             expect(innerRes.success).toBe(true);
             expect(updatedTransactions.length).toBe(0);
             expect(txOuter.transaction("tx1").value()?.subcategoryId).toBe("sub_inner");
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
 
             const outerRes = await txOuter.commit();
             expect(outerRes.success).toBe(true);
             expect(updatedTransactions.length).toBe(1);
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub_inner");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub_inner");
         });
 
         it("handles concurrent transactions independently", async () => {
             const callLog: string[] = [];
-            const api = {
+            const repo = {
                 transaction: {
                     update: async (data: any) => {
                         callLog.push(data.subcategoryId);
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const txA = apiGraph.meta.beginTransaction();
-            const txB = apiGraph.meta.beginTransaction();
+            const txA = repoGraph.meta.beginTransaction();
+            const txB = repoGraph.meta.beginTransaction();
 
             await txA.transaction("tx1").update((t) => ({ ...t, subcategoryId: "subA" }));
             await txB.transaction("tx1").update((t) => ({ ...t, subcategoryId: "subB" }));
 
             expect(txA.transaction("tx1").value()?.subcategoryId).toBe("subA");
             expect(txB.transaction("tx1").value()?.subcategoryId).toBe("subB");
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("sub1");
 
             await txA.commit();
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("subA");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("subA");
 
             await txB.commit();
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("subB");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("subB");
             expect(callLog).toEqual(["subA", "subB"]);
         });
     });
 
     describe("Event Subscriptions & Auto-Flush", () => {
         it("emits events with rich metadata payloads to subscribers", async () => {
-            const emittedEvents: ApiGraphEvent[] = [];
-            const api = {
+            const emittedEvents: RepoGraphEvent[] = [];
+            const repo = {
                 transaction: {
                     update: async (data: any) => {
                         if (data.subcategoryId === "fail") {
-                            return { message: "Permanent Error", status: 400, isTransient: false } as ApiError;
+                            return { message: "Permanent Error", status: 400, isTransient: false } as RepoError;
                         }
                         return data;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const unsubscribe = apiGraph.meta.subscribe((evt) => {
+            const unsubscribe = repoGraph.meta.subscribe((evt) => {
                 emittedEvents.push(evt);
             });
 
-            await apiGraph.transaction("tx1").update((t) => ({ ...t, subcategoryId: "sub2" }));
+            await repoGraph.transaction("tx1").update((t) => ({ ...t, subcategoryId: "sub2" }));
             const changeEvt = emittedEvents.find((e) => e.type === "change");
             expect(changeEvt).toBeDefined();
 
-            await apiGraph.transaction("tx1").update((t) => ({ ...t, subcategoryId: "fail" }));
+            await repoGraph.transaction("tx1").update((t) => ({ ...t, subcategoryId: "fail" }));
             const errorEvt = emittedEvents.find((e) => e.type === "error") as any;
             expect(errorEvt).toBeDefined();
             expect(errorEvt.error.status).toBe(400);
@@ -684,41 +684,41 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
 
         it("automatically flushes pending deltas on a timer interval", async () => {
             let flushCount = 0;
-            const api = {
+            const repo = {
                 transaction: {
                     delete: async () => {
                         flushCount++;
                         if (flushCount === 1) {
-                            return { message: "Offline", isTransient: true } as ApiError;
+                            return { message: "Offline", isTransient: true } as RepoError;
                         }
                         return undefined;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            await apiGraph.transaction("tx1").delete();
-            expect(apiGraph.meta.pendingChanges().length).toBe(1);
+            await repoGraph.transaction("tx1").delete();
+            expect(repoGraph.meta.pendingChanges().length).toBe(1);
 
-            const stop = apiGraph.meta.startAutoFlush({ intervalMs: 30, onOnline: false });
+            const stop = repoGraph.meta.startAutoFlush({ intervalMs: 30, onOnline: false });
 
             await new Promise((resolve) => setTimeout(resolve, 80));
 
             stop();
-            expect(apiGraph.meta.pendingChanges().length).toBe(0);
+            expect(repoGraph.meta.pendingChanges().length).toBe(0);
             expect(flushCount).toBeGreaterThanOrEqual(2);
         });
     });
 
     describe("Temporary-to-Server ID Remapping", () => {
         it("remaps temp ID to server ID and resolves original ID lookups", async () => {
-            const api = {
+            const repo = {
                 subcategory: {
                     create: async () => {
                         return {
@@ -729,16 +729,16 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                         } as Subcategory;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const node = await apiGraph.createSubcategory({
+            const node = await repoGraph.createSubcategory({
                 id: "temp_sub_1",
                 name: "Temp Groceries",
                 mainCategoryId: "mc1",
@@ -746,20 +746,20 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
 
             expect(node.value()?.id).toBe("real_sub_99");
 
-            expect(apiGraph.meta.resolveId("temp_sub_1")).toBe("real_sub_99");
-            expect(apiGraph.meta.getOriginalId("real_sub_99")).toBe("temp_sub_1");
+            expect(repoGraph.meta.resolveId("temp_sub_1")).toBe("real_sub_99");
+            expect(repoGraph.meta.getOriginalId("real_sub_99")).toBe("temp_sub_1");
 
-            expect(apiGraph.subcategory("temp_sub_1").value()?.name).toBe("Groceries");
-            expect(apiGraph.subcategory("real_sub_99").value()?.name).toBe("Groceries");
+            expect(repoGraph.subcategory("temp_sub_1").value()?.name).toBe("Groceries");
+            expect(repoGraph.subcategory("real_sub_99").value()?.name).toBe("Groceries");
         });
 
         it("remaps foreign keys across graph entities and queued deltas during flushPending()", async () => {
             let isOffline = true;
-            const api = {
+            const repo = {
                 subcategory: {
                     create: async (data: Subcategory) => {
                         if (isOffline) {
-                            return { message: "Offline", isTransient: true } as ApiError;
+                            return { message: "Offline", isTransient: true } as RepoError;
                         }
                         return {
                             id: "real_sub_100",
@@ -771,56 +771,56 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                 transaction: {
                     update: async (data: any) => {
                         if (isOffline) {
-                            return { message: "Offline", isTransient: true } as ApiError;
+                            return { message: "Offline", isTransient: true } as RepoError;
                         }
                         return data;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            await apiGraph.createSubcategory({
+            await repoGraph.createSubcategory({
                 id: "temp_sub_offline",
                 name: "Offline Sub",
                 mainCategoryId: "mc1",
             });
 
-            await apiGraph.transaction("tx1").update((tx) => ({ ...tx, subcategoryId: "temp_sub_offline" }));
+            await repoGraph.transaction("tx1").update((tx) => ({ ...tx, subcategoryId: "temp_sub_offline" }));
 
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("temp_sub_offline");
-            expect(apiGraph.meta.pendingChanges().length).toBe(2);
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("temp_sub_offline");
+            expect(repoGraph.meta.pendingChanges().length).toBe(2);
 
             isOffline = false;
-            const res = await apiGraph.meta.flushPending();
+            const res = await repoGraph.meta.flushPending();
 
             expect(res.synced.length).toBe(2);
-            expect(apiGraph.meta.resolveId("temp_sub_offline")).toBe("real_sub_100");
-            expect(apiGraph.transaction("tx1").value()?.subcategoryId).toBe("real_sub_100");
+            expect(repoGraph.meta.resolveId("temp_sub_offline")).toBe("real_sub_100");
+            expect(repoGraph.transaction("tx1").value()?.subcategoryId).toBe("real_sub_100");
         });
     });
 
     describe("Custom New Entity ID Formatting", () => {
         it("uses default UUID when no custom format is set", async () => {
-            const api = {
+            const repo = {
                 subcategory: {
-                    create: async () => ({ message: "Offline", isTransient: true }) as ApiError,
+                    create: async () => ({ message: "Offline", isTransient: true }) as RepoError,
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const node = await apiGraph.createSubcategory({
+            const node = await repoGraph.createSubcategory({
                 name: "Offline Sub",
                 mainCategoryId: "mc1",
             });
@@ -830,28 +830,28 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
             expect(generatedId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
         });
 
-        it("uses custom formatter configured via apiGraph.setIdFormat()", async () => {
-            const api = {
+        it("uses custom formatter configured via repoGraph.setIdFormat()", async () => {
+            const repo = {
                 subcategory: {
-                    create: async () => ({ message: "Offline", isTransient: true }) as ApiError,
+                    create: async () => ({ message: "Offline", isTransient: true }) as RepoError,
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            apiGraph.meta.setIdFormat((entity: string, index: number) => `${entity}_custom_${index}`);
+            repoGraph.meta.setIdFormat((entity: string, index: number) => `${entity}_custom_${index}`);
 
-            const node1 = await apiGraph.createSubcategory({
+            const node1 = await repoGraph.createSubcategory({
                 name: "Offline Sub 1",
                 mainCategoryId: "mc1",
             });
 
-            const node2 = await apiGraph.createSubcategory({
+            const node2 = await repoGraph.createSubcategory({
                 name: "Offline Sub 2",
                 mainCategoryId: "mc1",
             });
@@ -861,21 +861,21 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
         });
 
         it("uses custom formatter configured via idFormat option", async () => {
-            const api = {
+            const repo = {
                 idFormat: (entity: string, index: number) => `${entity}_opt_${index}`,
                 subcategory: {
-                    create: async () => ({ message: "Offline", isTransient: true }) as ApiError,
+                    create: async () => ({ message: "Offline", isTransient: true }) as RepoError,
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const node = await apiGraph.createSubcategory({
+            const node = await repoGraph.createSubcategory({
                 name: "Offline Sub",
                 mainCategoryId: "mc1",
             });
@@ -887,8 +887,8 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
     describe("Transient Error Handling Options", () => {
         it("allows inspect err.raw in global isTransientError handler", async () => {
             let receivedRawResponse: any = null;
-            const api = {
-                isTransientError: (err: ApiError) => {
+            const repo = {
+                isTransientError: (err: RepoError) => {
                     receivedRawResponse = err.raw;
                     return err.raw?.customHeader === "RETRY_LATER";
                 },
@@ -901,82 +901,82 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                         };
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const err = await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
+            const err = await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
             expect(receivedRawResponse).toEqual(expect.objectContaining({ customHeader: "RETRY_LATER" }));
-            expect((err as ApiError).isTransient).toBe(true);
+            expect((err as RepoError).isTransient).toBe(true);
         });
 
         it("decides transience from err.raw custom status property", async () => {
-            const api = {
-                isTransientError: (err: ApiError) => err.raw?.customStatus === "TEMPORARY_FAILURE",
+            const repo = {
+                isTransientError: (err: RepoError) => err.raw?.customStatus === "TEMPORARY_FAILURE",
                 transaction: {
                     update: async () => ({
                         customStatus: "TEMPORARY_FAILURE",
                         message: "Server Busy",
                     }),
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const err = await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
-            expect((err as ApiError).isTransient).toBe(true);
-            expect(apiGraph.meta.pendingChanges().length).toBe(1);
+            const err = await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
+            expect((err as RepoError).isTransient).toBe(true);
+            expect(repoGraph.meta.pendingChanges().length).toBe(1);
         });
 
         it("allows entity-level isTransientError to override global options", async () => {
-            const api = {
+            const repo = {
                 isTransientError: () => false, // global says non-transient
                 transaction: {
-                    isTransientError: (err: ApiError) => err.raw?.entityLevelTransient === true, // entity says transient!
+                    isTransientError: (err: RepoError) => err.raw?.entityLevelTransient === true, // entity says transient!
                     update: async () => ({
                         message: "Failed",
                         entityLevelTransient: true,
                     }),
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const err = await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
-            expect((err as ApiError).isTransient).toBe(true);
-            expect(apiGraph.meta.pendingChanges().length).toBe(1);
+            const err = await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
+            expect((err as RepoError).isTransient).toBe(true);
+            expect(repoGraph.meta.pendingChanges().length).toBe(1);
         });
 
-        it("converts status-only error responses into ApiError with default message", async () => {
-            const api = {
+        it("converts status-only error responses into RepoError with default message", async () => {
+            const repo = {
                 transaction: {
-                    update: async () => ({ status: 503 }) as ApiError, // No explicit .message property
+                    update: async () => ({ status: 503 }) as RepoError, // No explicit .message property
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const err = await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
+            const err = await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 999 }));
             expect(err?.status).toBe(503);
             expect(err?.message).toContain("503");
             expect(err?.isTransient).toBe(true);
@@ -987,7 +987,7 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
         it("mirrors the type signature of custom create handlers", async () => {
             let passedExtraArg: string | undefined;
 
-            const api = {
+            const repo = {
                 subcategory: {
                     create: async (payload: { data: { name: string; mainCategoryId: string }; extraArg: string }) => {
                         passedExtraArg = payload.extraArg;
@@ -999,16 +999,16 @@ describe("API-Bound Graph Wrapper (Handlers)", () => {
                         } as Subcategory;
                     },
                 },
-            } as const satisfies ValidApi<CustomGraph>;
+            } as const satisfies ValidRepo<CustomGraph>;
 
-            type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-            const apiGraph = createGraph<CustomApiGraphDef>({
+            type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+            const repoGraph = createGraph<CustomRepoGraphDef>({
                 entities: structuredClone(baseEntities),
                 edges,
-                api,
+                repo,
             });
 
-            const node = await apiGraph.createSubcategory({
+            const node = await repoGraph.createSubcategory({
                 data: { name: "Electronics", mainCategoryId: "mc1" },
                 extraArg: "super-secret-token",
             });

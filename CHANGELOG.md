@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.0.0 (unreleased)
+
+### Changed (breaking)
+
+- **`api` renamed to `repo` everywhere.** The handlers you pass (`list` / `read` / `create` / `update` / `delete`, ...) are a repository, and it can sit on top of REST, local storage, IndexedDB or a mock, not only HTTP.
+    - `ValidApi` → `ValidRepo`, `ApiGraphDef` → `RepoGraphDef`, `ApiGraph` → `RepoGraph`, `ApiNode` / `ApiNodeList` → `RepoNode` / `RepoNodeList`, `ApiTransactionGraph` → `RepoTransactionGraph`, `ApiError` / `isApiError` → `RepoError` / `isRepoError`, `createApiGraph` → `createRepoGraph`, `emptyApiNode` / `emptyApiNodeList` → `emptyRepoNode` / `emptyRepoNodeList`; every other `Api*` type is now `Repo*`.
+    - The `api` option of `createGraph` is now `repo`; the node/graph `api` property for custom actions is now `repo`.
+    - Package subpath `entity-walker/api` → `entity-walker/repo`.
+- **Faster type-checking and autocomplete on large schemas** (about 150 entities: whole-file check 4.4s → 0.6s). Public type signatures are unchanged.
+
+### Removed
+
+- **`createNonProxyGraph`** and the `EntityNodeNoProxy` / `EntityNodeListNoProxy` / `EntityGraphNoProxy` / `TransactionGraphNoProxy` types, `emptyNodeNoProxy` and `emptyNodeListNoProxy`. Use `createGraph` (requires `Proxy`, available in all current browsers and Node.js).
+
 ## 2.2.0
 
 ### Added

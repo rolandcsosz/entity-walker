@@ -2,19 +2,19 @@ import { createGraph as createCoreGraph } from "../core/graph";
 import { GraphDef, EntityMap, GraphEdges } from "../core/types";
 import { generateUUID } from "../utils";
 import {
-    ApiGraph,
-    ApiError,
+    RepoGraph,
+    RepoError,
     PendingDelta,
-    ValidApi,
-    ApiTransactionGraph,
-    ApiGraphEvent,
-    ApiGraphSubscriber,
+    ValidRepo,
+    RepoTransactionGraph,
+    RepoGraphEvent,
+    RepoGraphSubscriber,
     AutoFlushOptions,
     NewIdFormatter,
-    ApiCallContext,
-    BeforeApiCallResult,
-    ApiHooks,
-    isApiError,
+    RepoCallContext,
+    BeforeRepoCallResult,
+    RepoHooks,
+    isRepoError,
 } from "./types";
 
 function extractStatusCode(res: any): number | undefined {
@@ -37,8 +37,8 @@ function extractErrorCode(res: any): string | number | undefined {
 
 const STANDARD_OPS = new Set<string>(["create", "update", "delete", "read", "list"]);
 
-function toStandardOp(op: string): ApiCallContext["op"] {
-    return STANDARD_OPS.has(op) ? (op as ApiCallContext["op"]) : undefined;
+function toStandardOp(op: string): RepoCallContext["op"] {
+    return STANDARD_OPS.has(op) ? (op as RepoCallContext["op"]) : undefined;
 }
 
 function isTransientStatusCode(status: number | undefined): boolean | undefined {
@@ -65,7 +65,7 @@ function isNetworkErrorMessage(msg: string): boolean {
     );
 }
 
-const API_ERROR_SHAPE_KEYS: ReadonlySet<string> = new Set<keyof ApiError>([
+const API_ERROR_SHAPE_KEYS: ReadonlySet<string> = new Set<keyof RepoError>([
     "message",
     "code",
     "status",
@@ -84,7 +84,7 @@ function isReturnedError(value: unknown): boolean {
     return keys.every((k) => API_ERROR_SHAPE_KEYS.has(k));
 }
 
-function toApiError(res: any, customIsTransient?: (err: ApiError) => boolean): ApiError | null {
+function toRepoError(res: any, customIsTransient?: (err: RepoError) => boolean): RepoError | null {
     if (!res) return null;
 
     let message: string | undefined;
@@ -142,7 +142,7 @@ function toApiError(res: any, customIsTransient?: (err: ApiError) => boolean): A
         isTransient = false;
     }
 
-    const apiErr: ApiError = {
+    const repoErr: RepoError = {
         message,
         code,
         status,
@@ -151,63 +151,63 @@ function toApiError(res: any, customIsTransient?: (err: ApiError) => boolean): A
     };
 
     if (customIsTransient) {
-        apiErr.isTransient = customIsTransient(apiErr);
+        repoErr.isTransient = customIsTransient(repoErr);
     }
 
-    return apiErr;
+    return repoErr;
 }
 
-export function createApiGraph<
+export function createRepoGraph<
     D extends GraphDef<any, any>,
-    C extends { entities?: any; edges: any; api?: ValidApi<D> },
+    C extends { entities?: any; edges: any; repo?: ValidRepo<D> },
 >(
     config: C & {
         entities?: Partial<{ [K in keyof D["entityModel"]]: D["entityModel"][K][] }>;
         edges: D["edges"];
     },
-): C["api"] extends ValidApi<D> ? ApiGraph<D & { api: C["api"] }> : ApiGraph<D>;
+): C["repo"] extends ValidRepo<D> ? RepoGraph<D & { repo: C["repo"] }> : RepoGraph<D>;
 
-export function createApiGraph<D extends GraphDef<any, any>, ApiOpt extends ValidApi<D> = ValidApi<D>>(config: {
+export function createRepoGraph<D extends GraphDef<any, any>, RepoOpt extends ValidRepo<D> = ValidRepo<D>>(config: {
     entities?: Partial<{ [K in keyof D["entityModel"]]: D["entityModel"][K][] }>;
     edges: D["edges"];
-    api?: ApiOpt;
-}): ApiGraph<D & { api: ApiOpt }>;
+    repo?: RepoOpt;
+}): RepoGraph<D & { repo: RepoOpt }>;
 
-export function createApiGraph<D extends GraphDef<any, any>, Options extends ValidApi<D> = ValidApi<D>>(
+export function createRepoGraph<D extends GraphDef<any, any>, Options extends ValidRepo<D> = ValidRepo<D>>(
     baseGraph: any,
     options?: Options,
     queryCache?: Map<string, { ids: (string | number)[]; fetchedAt: number }>,
     pendingDeltas?: PendingDelta[],
     transactionContext?: { txCoreGraph: any; txId: string; stagedDeltas: PendingDelta[] },
-    listeners?: Set<ApiGraphSubscriber>,
+    listeners?: Set<RepoGraphSubscriber>,
     idMap?: Map<string | number, string | number>,
     edges?: any,
     idCounters?: Map<string, number>,
     formatterRef?: { fn?: NewIdFormatter },
-    dynamicHooks?: Set<ApiHooks<any>>,
+    dynamicHooks?: Set<RepoHooks<any>>,
     autoLoadRef?: { enabled: boolean },
     activeUserOpsRef?: { count: number },
     inFlightAutoFetches?: Set<string>,
     attemptedAutoFetches?: Set<string>,
-): ApiGraph<D & { api: Options }>;
+): RepoGraph<D & { repo: Options }>;
 
-export function createApiGraph<D extends GraphDef<any, any>>(
+export function createRepoGraph<D extends GraphDef<any, any>>(
     baseGraphOrConfig: any,
     options?: any,
     queryCache: Map<string, { ids: (string | number)[]; fetchedAt: number }> = new Map(),
     pendingDeltas: PendingDelta[] = [],
     transactionContext?: { txCoreGraph: any; txId: string; stagedDeltas: PendingDelta[] },
-    listeners: Set<ApiGraphSubscriber> = new Set(),
+    listeners: Set<RepoGraphSubscriber> = new Set(),
     idMap: Map<string | number, string | number> = new Map(),
     graphEdges?: any,
     idCounters: Map<string, number> = new Map(),
     formatterRef: { fn?: NewIdFormatter } = { fn: undefined },
-    dynamicHooks: Set<ApiHooks<any>> = new Set(),
+    dynamicHooks: Set<RepoHooks<any>> = new Set(),
     autoLoadRef: { enabled: boolean } = { enabled: false },
     activeUserOpsRef: { count: number } = { count: 0 },
     inFlightAutoFetches: Set<string> = new Set(),
     attemptedAutoFetches: Set<string> = new Set(),
-): ApiGraph<D> {
+): RepoGraph<D> {
     let baseGraph: any;
     let opts: any;
     let edges: any;
@@ -219,7 +219,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         ("entities" in baseGraphOrConfig || "edges" in baseGraphOrConfig)
     ) {
         baseGraph = createCoreGraph({ entities: baseGraphOrConfig.entities, edges: baseGraphOrConfig.edges });
-        opts = baseGraphOrConfig.api ?? options;
+        opts = baseGraphOrConfig.repo ?? options;
         edges = baseGraphOrConfig.edges;
     } else {
         baseGraph = baseGraphOrConfig;
@@ -368,7 +368,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         }
     }
 
-    function notifyListeners(event: ApiGraphEvent) {
+    function notifyListeners(event: RepoGraphEvent) {
         listeners.forEach((sub) => {
             try {
                 sub(event);
@@ -385,7 +385,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         const entityConfig = context?.entityType ? opts?.[context.entityType] : undefined;
         const customIsTransient = entityConfig?.isTransientError ?? opts?.isTransientError;
 
-        const err = toApiError(res, customIsTransient);
+        const err = toRepoError(res, customIsTransient);
         if (err) {
             notifyListeners({ type: "error", error: err, ...context });
             if (err.isTransient) {
@@ -395,8 +395,8 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         return err;
     };
 
-    async function runFinallyHooks(context: ApiCallContext, payload: any, result?: any, error?: ApiError) {
-        const onFinallyHooks: Array<(ctx: ApiCallContext & { result?: any; error?: ApiError }) => any> = [];
+    async function runFinallyHooks(context: RepoCallContext, payload: any, result?: any, error?: RepoError) {
+        const onFinallyHooks: Array<(ctx: RepoCallContext & { result?: any; error?: RepoError }) => any> = [];
         if (context.entityType && opts?.[context.entityType]?.hooks?.onFinally) {
             onFinallyHooks.push(opts[context.entityType].hooks.onFinally);
         }
@@ -506,8 +506,8 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 const key = `${item.type}:${item.id}`;
                 inFlightAutoFetches.add(key);
                 try {
-                    const apiNode = wrapNode(item.type, item.id, baseGraph);
-                    await apiNode.load({ isAutoLoad: true });
+                    const repoNode = wrapNode(item.type, item.id, baseGraph);
+                    await repoNode.load({ isAutoLoad: true });
                 } catch {
                     // Ignore auto-load fetch errors
                 } finally {
@@ -519,10 +519,10 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         });
     }
 
-    async function executeApiCallWithHooks<T>(
-        context: ApiCallContext & { isAutoLoad?: boolean },
+    async function executeRepoCallWithHooks<T>(
+        context: RepoCallContext & { isAutoLoad?: boolean },
         fn: (payload: any) => Promise<T>,
-    ): Promise<T | ApiError> {
+    ): Promise<T | RepoError> {
         const isUserOp = !context.isAutoLoad;
         if (isUserOp) {
             activeUserOpsRef.count++;
@@ -535,7 +535,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         try {
             let currentPayload = context.data;
 
-            const beforeCallHooks: Array<(ctx: ApiCallContext) => any> = [];
+            const beforeCallHooks: Array<(ctx: RepoCallContext) => any> = [];
             if (opts?.hooks?.beforeCall) {
                 beforeCallHooks.push(opts.hooks.beforeCall);
             }
@@ -553,8 +553,8 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     const currentCtx = { ...context, data: currentPayload };
                     const res = await hook(currentCtx);
                     if (res === false) {
-                        const cancelError: ApiError = {
-                            message: `[entity-walker] API call for operation '${context.op}' canceled by beforeCall hook.`,
+                        const cancelError: RepoError = {
+                            message: `[entity-walker] Repository call for operation '${context.op}' canceled by beforeCall hook.`,
                             isTransient: false,
                         };
                         notifyListeners({ type: "error", error: cancelError, ...context });
@@ -563,8 +563,8 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     }
                     if (res && typeof res === "object") {
                         if (res.cancel === true) {
-                            const cancelError: ApiError = {
-                                message: `[entity-walker] API call for operation '${context.op}' canceled by beforeCall hook.`,
+                            const cancelError: RepoError = {
+                                message: `[entity-walker] Repository call for operation '${context.op}' canceled by beforeCall hook.`,
                                 isTransient: false,
                             };
                             notifyListeners({ type: "error", error: cancelError, ...context });
@@ -587,7 +587,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             }
 
             let result: any;
-            let error: ApiError | null = null;
+            let error: RepoError | null = null;
 
             try {
                 result = await fn(currentPayload);
@@ -612,7 +612,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             }
 
             if (error) {
-                const onErrorHooks: Array<(ctx: ApiCallContext & { error: ApiError }) => any> = [];
+                const onErrorHooks: Array<(ctx: RepoCallContext & { error: RepoError }) => any> = [];
                 if (context.entityType && opts?.[context.entityType]?.hooks?.onError) {
                     onErrorHooks.push(opts[context.entityType].hooks.onError);
                 }
@@ -630,7 +630,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     try {
                         const customErr = await hook(errCtx);
                         if (customErr && typeof customErr === "object" && "message" in customErr) {
-                            error = customErr as ApiError;
+                            error = customErr as RepoError;
                         }
                     } catch {
                         // Ignore error in onError hook
@@ -641,7 +641,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 return error;
             }
 
-            const afterCallHooks: Array<(ctx: ApiCallContext & { result: any }) => any> = [];
+            const afterCallHooks: Array<(ctx: RepoCallContext & { result: any }) => any> = [];
             if (context.entityType && opts?.[context.entityType]?.hooks?.afterCall) {
                 afterCallHooks.push(opts[context.entityType].hooks.afterCall);
             }
@@ -686,22 +686,22 @@ export function createApiGraph<D extends GraphDef<any, any>>(
         const id = resolveId(rawId);
         const getBaseNode = () => activeGraph[type](id);
 
-        const apiActions: Record<string, any> = {};
+        const repoActions: Record<string, any> = {};
         const entityConfig = opts?.[type];
         if (entityConfig?.actions) {
             for (const [actionName, actionFn] of Object.entries(entityConfig.actions)) {
-                apiActions[actionName] = (...args: any[]) => {
+                repoActions[actionName] = (...args: any[]) => {
                     const txFn = activeGraph.meta?.beginTransaction ?? activeGraph.beginTransaction;
                     const txGraph = txFn.call(activeGraph.meta ?? activeGraph);
                     const txNode = wrapNode(type, id, txGraph);
-                    return executeApiCallWithHooks(
+                    return executeRepoCallWithHooks(
                         { op: toStandardOp(actionName), entityType: type, entityId: id, data: args },
                         (payload) => {
                             const actualArgs = Array.isArray(payload) ? payload : [payload];
                             return (actionFn as any)(txNode, ...actualArgs);
                         },
                     ).then((res: any) => {
-                        if (isApiError(res)) {
+                        if (isRepoError(res)) {
                             txGraph.rollback();
                             notifyListeners({
                                 type: "rollback",
@@ -720,7 +720,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             }
         }
 
-        const apiProxy = new Proxy(apiActions, {
+        const repoProxy = new Proxy(repoActions, {
             get(target, prop, receiver) {
                 if (typeof prop === "symbol" || prop === "then" || prop === "toJSON") {
                     return undefined;
@@ -735,14 +735,14 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         const txFn = activeGraph.meta?.beginTransaction ?? activeGraph.beginTransaction;
                         const txGraph = txFn.call(activeGraph.meta ?? activeGraph);
                         const txNode = wrapNode(type, id, txGraph);
-                        return executeApiCallWithHooks(
+                        return executeRepoCallWithHooks(
                             { op: toStandardOp(actionName), entityType: type, entityId: id, data: args },
                             (payload) => {
                                 const actualArgs = Array.isArray(payload) ? payload : [payload];
                                 return (actionFn as any)(txNode, ...actualArgs);
                             },
                         ).then((res: any) => {
-                            if (isApiError(res)) {
+                            if (isRepoError(res)) {
                                 txGraph.rollback();
                                 notifyListeners({
                                     type: "rollback",
@@ -774,11 +774,11 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     return { message: `[entity-walker] read handler is required to load node for '${type}'.` };
                 }
                 const isAutoLoad = !!loadOpts?.isAutoLoad;
-                const res = await executeApiCallWithHooks(
+                const res = await executeRepoCallWithHooks(
                     { op: "read", entityType: type, entityId: id, data: id, isAutoLoad } as any,
                     (reqId) => entityConfig.read!(reqId, node),
                 );
-                if (isApiError(res)) {
+                if (isRepoError(res)) {
                     return res;
                 }
                 const syncFn = activeGraph.meta?.sync ?? activeGraph.sync;
@@ -813,10 +813,10 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 liveNode.delete();
                 notifyListeners({ type: "change", op: "delete", entityType: type, entityId: id });
 
-                let error: ApiError | null = null;
+                let error: RepoError | null = null;
                 let result: any = undefined;
                 if (entityConfig?.delete) {
-                    const res = await executeApiCallWithHooks(
+                    const res = await executeRepoCallWithHooks(
                         { op: "delete", entityType: type, entityId: id, data: id },
                         (reqId) =>
                             entityConfig.delete!(reqId, {
@@ -825,7 +825,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                                 exists: () => before !== undefined,
                             }),
                     );
-                    if (isApiError(res)) {
+                    if (isRepoError(res)) {
                         error = res;
                     } else {
                         result = res;
@@ -887,18 +887,18 @@ export function createApiGraph<D extends GraphDef<any, any>>(
 
                 const stillOptimistic = () => activeGraph[type](id).value() === optimistic;
 
-                let error: ApiError | null = null;
+                let error: RepoError | null = null;
                 let result: any = undefined;
                 let finalPayload = updated;
                 if (entityConfig?.update) {
-                    const res = await executeApiCallWithHooks(
+                    const res = await executeRepoCallWithHooks(
                         { op: "update", entityType: type, entityId: id, data: updated },
                         (reqData) => {
                             finalPayload = reqData;
                             return entityConfig.update!(reqData, wrapNode(type, id, activeGraph));
                         },
                     );
-                    if (isApiError(res)) {
+                    if (isRepoError(res)) {
                         error = res;
                     } else {
                         result = res;
@@ -947,7 +947,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 return error;
             },
             graph: () =>
-                createApiGraph(
+                createRepoGraph(
                     activeGraph,
                     opts,
                     queryCache,
@@ -964,7 +964,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     inFlightAutoFetches,
                     attemptedAutoFetches,
                 ),
-            api: apiProxy,
+            repo: repoProxy,
         };
 
         return new Proxy(node, {
@@ -976,8 +976,8 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     return (target as any)[p];
                 }
                 const propStr = String(p);
-                if (propStr in apiProxy) {
-                    return (apiProxy as any)[propStr];
+                if (propStr in repoProxy) {
+                    return (repoProxy as any)[propStr];
                 }
                 if (propStr.endsWith("Nodes")) {
                     const relType = propStr.slice(0, -5);
@@ -1028,11 +1028,11 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 return { message: `[entity-walker] list handler is required to load node list for '${type}'.` };
             }
 
-            const response = await executeApiCallWithHooks({ op: "list", entityType: type, data: params }, (payload) =>
+            const response = await executeRepoCallWithHooks({ op: "list", entityType: type, data: params }, (payload) =>
                 entityConfig.list!(payload, listProxy),
             );
 
-            if (isApiError(response)) {
+            if (isRepoError(response)) {
                 return response;
             }
 
@@ -1098,15 +1098,15 @@ export function createApiGraph<D extends GraphDef<any, any>>(
 
     async function flushPending() {
         const synced: PendingDelta[] = [];
-        const failed: { delta: PendingDelta; error: ApiError }[] = [];
+        const failed: { delta: PendingDelta; error: RepoError }[] = [];
 
         const queue = [...pendingDeltas];
         for (const delta of queue) {
             const entityConfig = opts?.[delta.entityType];
-            let error: ApiError | null = null;
+            let error: RepoError | null = null;
             if (delta.op === "create") {
                 if (entityConfig?.create) {
-                    const res = await executeApiCallWithHooks(
+                    const res = await executeRepoCallWithHooks(
                         {
                             op: "create",
                             entityType: delta.entityType,
@@ -1116,7 +1116,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         (reqData) =>
                             entityConfig.create!(reqData, wrapNode(delta.entityType, delta.entityId, baseGraph)),
                     );
-                    if (isApiError(res)) {
+                    if (isRepoError(res)) {
                         error = res;
                     } else if (res && typeof res === "object" && "id" in res) {
                         const resObj = res as any;
@@ -1133,7 +1133,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 if (entityConfig?.update) {
                     const currentNodeVal = baseGraph[delta.entityType](delta.entityId!).value();
                     const payload = currentNodeVal ?? delta.data;
-                    const res = await executeApiCallWithHooks(
+                    const res = await executeRepoCallWithHooks(
                         {
                             op: "update",
                             entityType: delta.entityType,
@@ -1143,7 +1143,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         (reqData) =>
                             entityConfig.update!(reqData, wrapNode(delta.entityType, delta.entityId, baseGraph)),
                     );
-                    if (isApiError(res)) {
+                    if (isRepoError(res)) {
                         error = res;
                     } else if (res && typeof res === "object" && "id" in res) {
                         const syncFn = baseGraph.meta?.sync ?? baseGraph.sync;
@@ -1152,7 +1152,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 }
             } else if (delta.op === "delete") {
                 if (entityConfig?.delete) {
-                    const res = await executeApiCallWithHooks(
+                    const res = await executeRepoCallWithHooks(
                         {
                             op: "delete",
                             entityType: delta.entityType,
@@ -1161,7 +1161,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         },
                         (reqId) => entityConfig.delete!(reqId, wrapNode(delta.entityType, delta.entityId, baseGraph)),
                     );
-                    if (isApiError(res)) {
+                    if (isRepoError(res)) {
                         error = res;
                     }
                 }
@@ -1189,7 +1189,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
     if (opts?.actions) {
         for (const [actionName, actionFn] of Object.entries(opts.actions)) {
             rootActions[actionName] = (...args: any[]) => {
-                const apiGraphInstance = createApiGraph(
+                const repoGraphInstance = createRepoGraph(
                     baseGraph,
                     opts,
                     queryCache,
@@ -1206,15 +1206,15 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     inFlightAutoFetches,
                     attemptedAutoFetches,
                 );
-                return executeApiCallWithHooks({ op: toStandardOp(actionName), data: args }, (payload) => {
+                return executeRepoCallWithHooks({ op: toStandardOp(actionName), data: args }, (payload) => {
                     const actualArgs = Array.isArray(payload) ? payload : [payload];
-                    return (actionFn as any)(apiGraphInstance, ...actualArgs);
+                    return (actionFn as any)(repoGraphInstance, ...actualArgs);
                 });
             };
         }
     }
 
-    const apiGraphMeta = {
+    const repoGraphMeta = {
         sync: (fresh: any, opt?: any) => {
             const syncFn = baseGraph.meta?.sync ?? baseGraph.sync;
             syncFn.call(baseGraph.meta ?? baseGraph, fresh, opt);
@@ -1258,7 +1258,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             pendingDeltas.length = 0;
             notifyListeners({ type: "change", op: "clearPending" });
         },
-        subscribe: (subscriber: ApiGraphSubscriber): (() => void) => {
+        subscribe: (subscriber: RepoGraphSubscriber): (() => void) => {
             listeners.add(subscriber);
             return () => {
                 listeners.delete(subscriber);
@@ -1315,19 +1315,19 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             }
         },
         isAutoLoadReferencesEnabled: () => autoLoadRef.enabled,
-        addHook: (hooks: ApiHooks<any>): (() => void) => {
+        addHook: (hooks: RepoHooks<any>): (() => void) => {
             dynamicHooks.add(hooks);
             return () => {
                 dynamicHooks.delete(hooks);
             };
         },
-        beginTransaction: (): ApiTransactionGraph<D> => {
+        beginTransaction: (): RepoTransactionGraph<D> => {
             const txFn = baseGraph.meta?.beginTransaction ?? baseGraph.beginTransaction;
             const txCoreGraph = txFn.call(baseGraph.meta ?? baseGraph);
             const txId = generateUUID();
             const stagedDeltas: PendingDelta[] = [];
 
-            const txApiGraph = createApiGraph(
+            const txRepoGraph = createRepoGraph(
                 txCoreGraph,
                 opts,
                 queryCache,
@@ -1352,7 +1352,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
             let committed = false;
             let rolledBack = false;
 
-            const commit = async (): Promise<{ success: boolean; error?: ApiError }> => {
+            const commit = async (): Promise<{ success: boolean; error?: RepoError }> => {
                 if (committed || rolledBack) {
                     return { success: !rolledBack };
                 }
@@ -1375,11 +1375,11 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 for (let i = 0; i < stagedDeltas.length; i++) {
                     const delta = stagedDeltas[i];
                     const entityConfig = opts?.[delta.entityType];
-                    let error: ApiError | null = null;
+                    let error: RepoError | null = null;
 
                     if (delta.op === "create") {
                         if (entityConfig?.create) {
-                            const res = await executeApiCallWithHooks(
+                            const res = await executeRepoCallWithHooks(
                                 {
                                     op: "create",
                                     entityType: delta.entityType,
@@ -1392,7 +1392,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                                         wrapNode(delta.entityType, delta.entityId, txCoreGraph),
                                     ),
                             );
-                            if (isApiError(res)) {
+                            if (isRepoError(res)) {
                                 error = res;
                             } else if (res && typeof res === "object" && "id" in res) {
                                 const resObj = res as any;
@@ -1422,7 +1422,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         }
                     } else if (delta.op === "update") {
                         if (entityConfig?.update) {
-                            const res = await executeApiCallWithHooks(
+                            const res = await executeRepoCallWithHooks(
                                 {
                                     op: "update",
                                     entityType: delta.entityType,
@@ -1435,7 +1435,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                                         wrapNode(delta.entityType, delta.entityId, txCoreGraph),
                                     ),
                             );
-                            if (isApiError(res)) {
+                            if (isRepoError(res)) {
                                 error = res;
                             } else if (res && typeof res === "object" && "id" in res) {
                                 const syncFn = txCoreGraph.meta?.sync ?? txCoreGraph.sync;
@@ -1448,7 +1448,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         }
                     } else if (delta.op === "delete") {
                         if (entityConfig?.delete) {
-                            const res = await executeApiCallWithHooks(
+                            const res = await executeRepoCallWithHooks(
                                 {
                                     op: "delete",
                                     entityType: delta.entityType,
@@ -1461,7 +1461,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                                         wrapNode(delta.entityType, delta.entityId, txCoreGraph),
                                     ),
                             );
-                            if (isApiError(res)) {
+                            if (isRepoError(res)) {
                                 error = res;
                             }
                         }
@@ -1500,7 +1500,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 notifyListeners({ type: "rollback", op: "rollback" });
             };
 
-            return new Proxy(txApiGraph, {
+            return new Proxy(txRepoGraph, {
                 get(target, p) {
                     if (p === "commit") return commit;
                     if (p === "rollback") return rollback;
@@ -1508,14 +1508,14 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                 },
             }) as any;
         },
-        api: rootActions,
+        repo: rootActions,
     };
 
-    const apiGraph = {
-        meta: apiGraphMeta,
+    const repoGraph = {
+        meta: repoGraphMeta,
     };
 
-    const apiGraphProxy = new Proxy(apiGraph, {
+    const repoGraphProxy = new Proxy(repoGraph, {
         get(target, p, receiver) {
             if (p === "then" || p === "toJSON") {
                 return undefined;
@@ -1552,7 +1552,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                     }
 
                     let finalData = data;
-                    const response = await executeApiCallWithHooks(
+                    const response = await executeRepoCallWithHooks(
                         { op: "create", entityType: type, data },
                         (reqData) => {
                             finalData = reqData;
@@ -1563,7 +1563,7 @@ export function createApiGraph<D extends GraphDef<any, any>>(
                         },
                     );
 
-                    if (isApiError(response)) {
+                    if (isRepoError(response)) {
                         if (response.isTransient === false) {
                             return response;
                         }
@@ -1623,5 +1623,5 @@ export function createApiGraph<D extends GraphDef<any, any>>(
     }) as any;
 
     scheduleAutoLoadReferences();
-    return apiGraphProxy;
+    return repoGraphProxy;
 }

@@ -1,15 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Schema, SchemaNumeric } from "../types";
-import { createGraph, createNonProxyGraph, Entities, GraphDef, GraphEdges } from "../../src";
-import {
-    baseEntities,
-    baseEntitiesNumeric,
-    GraphWrapper,
-    nonProxyAdapter,
-    nonProxyAdapterN,
-    proxyAdapter,
-    proxyAdapterN,
-} from "../shared";
+import { createGraph, Entities, GraphDef, GraphEdges } from "../../src";
+import { baseEntities, baseEntitiesNumeric, GraphWrapper, proxyAdapter, proxyAdapterN } from "../shared";
 
 type CycleParent = { id: string; childId: string };
 type CycleChild = { id: string; parentId: string };
@@ -25,14 +17,8 @@ const cyclicEdges = {
 type CyclicGraph = GraphDef<CycleSchema, typeof cyclicEdges>;
 
 describe("graph edge validation", () => {
-    it("throws on directed edge cycles during proxy graph creation", () => {
+    it("throws on directed edge cycles during graph creation", () => {
         expect(() => createGraph<CyclicGraph>({ edges: cyclicEdges })).toThrow(
-            "Graph edges must be acyclic. Detected cycle: parent -> child -> parent.",
-        );
-    });
-
-    it("throws on directed edge cycles during non-proxy graph creation", () => {
-        expect(() => createNonProxyGraph<CyclicGraph>({ edges: cyclicEdges })).toThrow(
             "Graph edges must be acyclic. Detected cycle: parent -> child -> parent.",
         );
     });
@@ -692,8 +678,7 @@ function runEntityGraphTests(label: string, { rootNode, nodeList, path, makeGrap
     });
 }
 
-runEntityGraphTests("entity graph [proxy]", proxyAdapter(baseEntities));
-runEntityGraphTests("entity graph [non-proxy]", nonProxyAdapter(baseEntities));
+runEntityGraphTests("entity graph", proxyAdapter(baseEntities));
 
 function runInfoHelperTests(label: string, { graph, rootNode, path, makeGraph }: GraphWrapper) {
     describe(label, () => {
@@ -858,8 +843,7 @@ function runInfoHelperTests(label: string, { graph, rootNode, path, makeGraph }:
     });
 }
 
-runInfoHelperTests("info helpers [proxy]", proxyAdapter(baseEntities));
-runInfoHelperTests("info helpers [non-proxy]", nonProxyAdapter(baseEntities));
+runInfoHelperTests("info helpers", proxyAdapter(baseEntities));
 
 function runNumericIdTests(label: string, { rootNode, nodeList, path, makeGraph }: GraphWrapper<SchemaNumeric>) {
     describe(label, () => {
@@ -1036,5 +1020,4 @@ function runNumericIdTests(label: string, { rootNode, nodeList, path, makeGraph 
     });
 }
 
-runNumericIdTests("numeric IDs [proxy]", proxyAdapterN(structuredClone(baseEntitiesNumeric)));
-runNumericIdTests("numeric IDs [non-proxy]", nonProxyAdapterN(structuredClone(baseEntitiesNumeric)));
+runNumericIdTests("numeric IDs", proxyAdapterN(structuredClone(baseEntitiesNumeric)));

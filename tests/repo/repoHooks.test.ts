@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { createGraph } from "../../src/index";
 import { GraphDef, ValidSchema, GraphEdges } from "../../src/core/types";
-import { ValidApi, ApiCallContext, ApiError, ApiGraphDef } from "../../src/api/types";
+import { ValidRepo, RepoCallContext, RepoError, RepoGraphDef } from "../../src/repo/types";
 
 type User = { id: string; name: string; email?: string };
 type Post = { id: string; userId: string; title: string };
@@ -19,7 +19,7 @@ const edges = {
 
 type AppGraphDef = GraphDef<Schema, typeof edges>;
 
-describe("ApiGraph Lifecycle Hooks", () => {
+describe("RepoGraph Lifecycle Hooks", () => {
     it("executes beforeCall hook and supports payload transformation", async () => {
         const createSpy = vi.fn(async (data: any) => ({
             id: "u1",
@@ -27,7 +27,7 @@ describe("ApiGraph Lifecycle Hooks", () => {
             email: data.email,
         }));
 
-        const beforeCallSpy = vi.fn(async (ctx: ApiCallContext) => {
+        const beforeCallSpy = vi.fn(async (ctx: RepoCallContext) => {
             if (ctx.op === "create" && ctx.entityType === "user") {
                 return {
                     data: {
@@ -38,17 +38,17 @@ describe("ApiGraph Lifecycle Hooks", () => {
             }
         });
 
-        const api = {
+        const repo = {
             hooks: {
                 beforeCall: beforeCallSpy,
             },
             user: {
                 create: createSpy,
             },
-        } as const satisfies ValidApi<AppGraphDef>;
+        } as const satisfies ValidRepo<AppGraphDef>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const graph = createGraph<CustomApiGraphDef>({ edges, api });
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const graph = createGraph<CustomRepoGraphDef>({ edges, repo });
         const userNode = await graph.createUser({ name: "Alice" });
 
         expect(beforeCallSpy).toHaveBeenCalledWith(
@@ -65,11 +65,11 @@ describe("ApiGraph Lifecycle Hooks", () => {
         expect(userNode.value()?.email).toBe("alice@example.com");
     });
 
-    it("cancels API call when beforeCall returns false or { cancel: true }", async () => {
+    it("cancels repository call when beforeCall returns false or { cancel: true }", async () => {
         const createSpy = vi.fn();
         const readSpy = vi.fn();
 
-        const api = {
+        const repo = {
             hooks: {
                 beforeCall: (ctx) => {
                     void ctx.op;
@@ -81,18 +81,18 @@ describe("ApiGraph Lifecycle Hooks", () => {
                 create: createSpy,
                 read: readSpy,
             },
-        } as const satisfies ValidApi<AppGraphDef>;
+        } as const satisfies ValidRepo<AppGraphDef>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const graph = createGraph<CustomApiGraphDef>({ edges, api });
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const graph = createGraph<CustomRepoGraphDef>({ edges, repo });
 
         const createResult = await graph.createUser({ name: "Bob" });
         expect(createSpy).not.toHaveBeenCalled();
-        expect((createResult as unknown as ApiError).message).toContain("canceled by beforeCall hook");
+        expect((createResult as unknown as RepoError).message).toContain("canceled by beforeCall hook");
 
         const readResult = await graph.user("u1").load();
         expect(readSpy).not.toHaveBeenCalled();
-        expect((readResult as unknown as ApiError).message).toContain("canceled by beforeCall hook");
+        expect((readResult as unknown as RepoError).message).toContain("canceled by beforeCall hook");
     });
 
     it("executes afterCall hook and supports response transformation", async () => {
@@ -101,7 +101,7 @@ describe("ApiGraph Lifecycle Hooks", () => {
             name: "Raw User",
         }));
 
-        const afterCallSpy = vi.fn((ctx: ApiCallContext & { result: any }) => {
+        const afterCallSpy = vi.fn((ctx: RepoCallContext & { result: any }) => {
             if (ctx.op === "read" && ctx.entityType === "user") {
                 return {
                     ...ctx.result,
@@ -110,17 +110,17 @@ describe("ApiGraph Lifecycle Hooks", () => {
             }
         });
 
-        const api = {
+        const repo = {
             hooks: {
                 afterCall: afterCallSpy,
             },
             user: {
                 read: readSpy,
             },
-        } as const satisfies ValidApi<AppGraphDef>;
+        } as const satisfies ValidRepo<AppGraphDef>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const graph = createGraph<CustomApiGraphDef>({ edges, api });
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const graph = createGraph<CustomRepoGraphDef>({ edges, repo });
         const node = await graph.user("u1").load();
 
         expect(afterCallSpy).toHaveBeenCalledWith(
@@ -134,43 +134,43 @@ describe("ApiGraph Lifecycle Hooks", () => {
         expect((node as any).value()?.name).toBe("Raw User (Transformed)");
     });
 
-    it("executes onError hook when API call fails", async () => {
+    it("executes onError hook when repository call fails", async () => {
         const updateSpy = vi.fn(async () => {
             throw new Error("Database connection lost");
         });
 
-        const onErrorSpy = vi.fn((ctx: ApiCallContext & { error: ApiError }) => {
+        const onErrorSpy = vi.fn((ctx: RepoCallContext & { error: RepoError }) => {
             return {
                 ...ctx.error,
                 message: `[Handled] ${ctx.error.message}`,
             };
         });
 
-        const api = {
+        const repo = {
             hooks: {
                 onError: onErrorSpy,
             },
             user: {
                 update: updateSpy,
             },
-        } as const satisfies ValidApi<AppGraphDef>;
+        } as const satisfies ValidRepo<AppGraphDef>;
 
         const entities = {
             user: [{ id: "u1", name: "Alice" }],
         };
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const graph = createGraph<CustomApiGraphDef>({ entities, edges, api });
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const graph = createGraph<CustomRepoGraphDef>({ entities, edges, repo });
         const res = await graph.user("u1").update((u) => ({ ...u, name: "Alice Updated" }));
 
         expect(onErrorSpy).toHaveBeenCalled();
-        expect((res as unknown as ApiError).message).toBe("[Handled] Database connection lost");
+        expect((res as unknown as RepoError).message).toBe("[Handled] Database connection lost");
     });
 
     it("executes onFinally hook on both success and failure", async () => {
         const finallyCalls: string[] = [];
 
-        const api = {
+        const repo = {
             hooks: {
                 onFinally: (ctx) => {
                     finallyCalls.push(`${ctx.op}:${ctx.error ? "error" : "success"}`);
@@ -182,14 +182,14 @@ describe("ApiGraph Lifecycle Hooks", () => {
                     throw new Error("Cannot delete");
                 },
             },
-        } as const satisfies ValidApi<AppGraphDef>;
+        } as const satisfies ValidRepo<AppGraphDef>;
 
         const entities = {
             user: [{ id: "u1", name: "Alice" }],
         };
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const graph = createGraph<CustomApiGraphDef>({ entities, edges, api });
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const graph = createGraph<CustomRepoGraphDef>({ entities, edges, repo });
 
         await graph.createUser({ name: "Bob" });
         await graph.user("u1").delete();
@@ -200,7 +200,7 @@ describe("ApiGraph Lifecycle Hooks", () => {
     it("supports entity-level hooks and dynamic addHook registration", async () => {
         const callOrder: string[] = [];
 
-        const api = {
+        const repo = {
             hooks: {
                 beforeCall: () => {
                     callOrder.push("global-before");
@@ -214,10 +214,10 @@ describe("ApiGraph Lifecycle Hooks", () => {
                 },
                 list: async () => [{ id: "u1", name: "Alice" }],
             },
-        } as const satisfies ValidApi<AppGraphDef>;
+        } as const satisfies ValidRepo<AppGraphDef>;
 
-        type CustomApiGraphDef = ApiGraphDef<Schema, typeof edges, typeof api>;
-        const graph = createGraph<CustomApiGraphDef>({ edges, api });
+        type CustomRepoGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+        const graph = createGraph<CustomRepoGraphDef>({ edges, repo });
 
         const unsubscribe = graph.meta.addHook({
             beforeCall: () => {

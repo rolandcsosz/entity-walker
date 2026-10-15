@@ -1,7 +1,7 @@
 import { GraphDef, EntityBase } from "../core/types";
-import { ApiNode, ApiNodeList } from "./types";
+import { RepoNode, RepoNodeList } from "./types";
 
-export function emptyApiNodeList<G extends GraphDef<any, any>, E extends EntityBase>(): ApiNodeList<G, E> {
+export function emptyRepoNodeList<G extends GraphDef<any, any>, E extends EntityBase>(): RepoNodeList<G, E> {
     const list = [] as any;
     const def = (name: string, val: any) => Object.defineProperty(list, name, { value: val, enumerable: false });
     const self = () => proxyList;
@@ -36,7 +36,7 @@ export function emptyApiNodeList<G extends GraphDef<any, any>, E extends EntityB
     return proxyList;
 }
 
-export function emptyApiNode<G extends GraphDef<any, any>, E extends EntityBase>(): ApiNode<G, E> {
+export function emptyRepoNode<G extends GraphDef<any, any>, E extends EntityBase>(): RepoNode<G, E> {
     const nodeObj: any = {
         value: () => undefined,
         valueOrThrow: () => {
@@ -48,7 +48,7 @@ export function emptyApiNode<G extends GraphDef<any, any>, E extends EntityBase>
         load: () => Promise.resolve(proxyNode),
         delete: () => Promise.resolve(undefined),
         update: () => Promise.resolve(undefined),
-        api: {},
+        repo: {},
     };
 
     const proxyNode = new Proxy(nodeObj, {
@@ -56,7 +56,7 @@ export function emptyApiNode<G extends GraphDef<any, any>, E extends EntityBase>
             if (typeof prop === "symbol") return target[prop];
             if (prop === "then") return undefined;
             if (prop in target) return target[prop as keyof typeof target];
-            if (typeof prop === "string" && prop.endsWith("Nodes")) return () => emptyApiNodeList<G, any>();
+            if (typeof prop === "string" && prop.endsWith("Nodes")) return () => emptyRepoNodeList<G, any>();
             return () => proxyNode;
         },
     });

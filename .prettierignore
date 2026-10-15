@@ -1,5 +1,5 @@
 dist
 docs
 node_modules
-tests/api/generated
+tests/repo/generated
 coverage

@@ -2,8 +2,7 @@
 
 `createGraph` is the standard way to build an Entity Walker graph. It uses JavaScript `Proxy` objects to expose every entity type and relation as a directly callable property, giving you the cleanest possible call syntax and full TypeScript autocomplete.
 
-> If your environment does not support `Proxy` or
-> you need polyfills or other workarounds, see the [Non-Proxy Graph guide](./non-proxy-graph.md).
+> Requires a runtime with `Proxy` support (all current browsers and Node.js).
 
 ---
 
@@ -236,8 +235,8 @@ Define a convenience type alias so you can annotate function parameters and vari
 type CustomGraph = GraphDef<Schema, typeof edges>;
 ```
 
-> **API-Bound Graphs**: If your graph connects to a remote REST API / OpenAPI SDK, use `ValidApi<CustomGraph>` to type your API configuration.
-> See the [API-Bound Graph guide](./api-graph.md) for full details.
+> **Repo-Bound Graphs**: If your graph connects to a repository (a REST API / OpenAPI SDK, local storage, or anything else), use `ValidRepo<CustomGraph>` to type your repository configuration.
+> See the [Repo-Bound Graph guide](./repo-graph.md) for full details.
 
 ---
 
@@ -495,7 +494,7 @@ The `.scoped()` method allows you to "remember" a set of entities during a compl
 
 1. **Type Sensitivity**: Scoping an `EntityNodeList` of type `transaction` only restricts future `transaction` nodes. It does not affect `subcategory` or `mainCategory` nodes.
 2. **AND-Composition**: Each call to `.scoped()` for the same type adds a new restriction. The resulting scope is the **intersection (AND)** of all previous restrictions for that type. Scope can only get smaller and smaller.
-3. **Inheritance**: Scopes are carried forward automatically through all subsequent `.to()`, `.relation()`, and `.where()` calls.
+3. **Inheritance**: Scopes are carried forward automatically through all subsequent `.relation()` and `.where()` calls.
 4. **Inspecting Scope**: You can check the currently active scope restrictions at any point by calling `.info()` on the list.
 
 ### Example: Strict Round-Trip

@@ -1,4 +1,4 @@
-import { Entities, createGraph, createNonProxyGraph, GraphDef } from "../src/index";
+import { Entities, createGraph, GraphDef } from "../src/index";
 import { edges, Schema, SchemaNumeric, numericEdges, CustomGraph } from "./types";
 
 export const baseEntities: Entities<Schema> = {
@@ -55,29 +55,8 @@ export function proxyAdapter(ents: Entities<Schema>): GraphWrapper<Schema> {
     };
 }
 
-export function nonProxyAdapter(ents: Entities<Schema>): GraphWrapper<Schema> {
-    const graph = createNonProxyGraph({ entities: ents, edges }) as any;
-    return {
-        graph,
-        rootNode: (type, id) => graph.to(type, id),
-        nodeList: (type, where?) => {
-            const res = graph.to(`${type}Nodes`);
-            return where ? res.where(where) : res;
-        },
-        path: (nodeOrList, rel, where?) => {
-            const res = nodeOrList.to(rel);
-            return where && typeof res.where === "function" ? res.where(where) : res;
-        },
-        update: (type, e) => graph.create(type, e),
-        makeGraph: (e) => nonProxyAdapter(e),
-    };
-}
-
 export function makeProxy() {
     return proxyAdapter(structuredClone(baseEntities));
-}
-export function makeNonProxy() {
-    return nonProxyAdapter(structuredClone(baseEntities));
 }
 
 // --- Numeric ID fixtures ---
@@ -117,27 +96,6 @@ export function proxyAdapterN(ents: Entities<SchemaNumeric>): GraphWrapper<Schem
     };
 }
 
-export function nonProxyAdapterN(ents: Entities<SchemaNumeric>): GraphWrapper<SchemaNumeric> {
-    const graph = createNonProxyGraph({ entities: ents, edges: numericEdges }) as any;
-    return {
-        graph,
-        rootNode: (type, id) => graph.to(type, id),
-        nodeList: (type, where?) => {
-            const res = graph.to(`${type}Nodes`);
-            return where ? res.where(where) : res;
-        },
-        path: (nodeOrList, rel, where?) => {
-            const res = nodeOrList.to(rel);
-            return where && typeof res.where === "function" ? res.where(where) : res;
-        },
-        update: (type, e) => graph.create(type, e),
-        makeGraph: (e) => nonProxyAdapterN(e),
-    };
-}
-
 export function makeProxyN() {
     return proxyAdapterN(structuredClone(baseEntitiesNumeric));
-}
-export function makeNonProxyN() {
-    return nonProxyAdapterN(structuredClone(baseEntitiesNumeric));
 }

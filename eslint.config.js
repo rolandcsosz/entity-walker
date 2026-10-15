@@ -4,7 +4,7 @@ import eslintConfigPrettier from "eslint-config-prettier";
 
 export default tseslint.config(
     {
-        ignores: ["dist/**", "docs/**", "node_modules/**", "tests/api/generated/**", "scripts/**"],
+        ignores: ["dist/**", "docs/**", "node_modules/**", "tests/repo/generated/**", "scripts/**"],
     },
     js.configs.recommended,
     ...tseslint.configs.recommended,

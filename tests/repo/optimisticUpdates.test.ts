@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { createGraph, ApiError, ApiGraphDef, ApiGraphEvent, ValidApi } from "../../src";
+import { createGraph, RepoError, RepoGraphDef, RepoGraphEvent, ValidRepo } from "../../src";
 import { baseEntities } from "../shared";
 import { CustomGraph, Schema, Transaction, edges } from "../types";
 
-function makeGraph<A extends ValidApi<CustomGraph>>(api: A) {
-    type Def = ApiGraphDef<Schema, typeof edges, A>;
-    return createGraph<Def>({ entities: structuredClone(baseEntities), edges, api });
+function makeGraph<A extends ValidRepo<CustomGraph>>(repo: A) {
+    type Def = RepoGraphDef<Schema, typeof edges, A>;
+    return createGraph<Def>({ entities: structuredClone(baseEntities), edges, repo });
 }
 
 function deferred<T = void>() {
@@ -62,11 +62,11 @@ describe("optimistic update", () => {
             transaction: {
                 update: async () => {
                     await gate.promise;
-                    return { message: "Validation error", status: 422 } as ApiError;
+                    return { message: "Validation error", status: 422 } as RepoError;
                 },
             },
         });
-        const events: ApiGraphEvent[] = [];
+        const events: RepoGraphEvent[] = [];
         g.meta.subscribe((e) => events.push(e));
 
         const pending = g.transaction("tx1").update((t) => ({ ...t, amount: 42 }));
@@ -74,7 +74,7 @@ describe("optimistic update", () => {
         expect(g.transaction("tx1").value()?.amount).toBe(42);
 
         gate.resolve();
-        const err = (await pending) as ApiError;
+        const err = (await pending) as RepoError;
 
         expect(err.status).toBe(422);
         expect(g.transaction("tx1").value()?.amount).toBeUndefined();
@@ -86,7 +86,7 @@ describe("optimistic update", () => {
 
     it("keeps the change and queues it when the failure is transient", async () => {
         const g = makeGraph({
-            transaction: { update: async () => ({ message: "Offline", isTransient: true }) as ApiError },
+            transaction: { update: async () => ({ message: "Offline", isTransient: true }) as RepoError },
         });
         await g.transaction("tx1").update((t) => ({ ...t, amount: 7 }));
         expect(g.transaction("tx1").value()?.amount).toBe(7);
@@ -102,7 +102,7 @@ describe("optimistic update", () => {
                     calls++;
                     if (calls === 1) {
                         await gate.promise;
-                        return { message: "Rejected", status: 400 } as ApiError;
+                        return { message: "Rejected", status: 400 } as RepoError;
                     }
                     return data;
                 },
@@ -150,7 +150,7 @@ describe("optimistic update", () => {
                 },
             },
         });
-        const res = (await g.transaction("nope").update((t) => t)) as unknown as ApiError;
+        const res = (await g.transaction("nope").update((t) => t)) as unknown as RepoError;
         expect(res.message).toContain("does not exist");
         expect(called).toBe(false);
     });
@@ -181,7 +181,7 @@ describe("optimistic delete", () => {
             transaction: {
                 delete: async () => {
                     await gate.promise;
-                    return { message: "Forbidden", status: 403 } as ApiError;
+                    return { message: "Forbidden", status: 403 } as RepoError;
                 },
             },
         });
@@ -190,7 +190,7 @@ describe("optimistic delete", () => {
         expect(g.transaction("tx2").exists()).toBe(false);
 
         gate.resolve();
-        const err = (await pending) as ApiError;
+        const err = (await pending) as RepoError;
         expect(err.status).toBe(403);
         expect(g.transaction("tx2").value()).toEqual({ id: "tx2", subcategoryId: "sub2" });
         expect(g.subcategory("sub2").transactionNodes().ids()).toEqual(["tx2"]);
@@ -199,7 +199,7 @@ describe("optimistic delete", () => {
 
     it("keeps the entity deleted and queues the delete when the failure is transient", async () => {
         const g = makeGraph({
-            transaction: { delete: async () => ({ message: "Offline", isTransient: true }) as ApiError },
+            transaction: { delete: async () => ({ message: "Offline", isTransient: true }) as RepoError },
         });
         await g.transaction("tx2").delete();
         expect(g.transaction("tx2").exists()).toBe(false);
@@ -260,7 +260,7 @@ describe("concurrent operations do not overwrite each other", () => {
             transaction: {
                 update: async (data: Transaction) => {
                     await gates[data.id as "tx1" | "tx2"].promise;
-                    return data.id === "tx1" ? ({ message: "Rejected", status: 400 } as ApiError) : data;
+                    return data.id === "tx1" ? ({ message: "Rejected", status: 400 } as RepoError) : data;
                 },
             },
         });
@@ -304,7 +304,7 @@ describe("concurrent operations do not overwrite each other", () => {
         expect(g.transaction("tx1").value()?.amount).toBe(1);
     });
 
-    it("an explicit api transaction commit keeps unrelated changes made in the meantime", async () => {
+    it("an explicit repo transaction commit keeps unrelated changes made in the meantime", async () => {
         const g = makeGraph({
             transaction: { update: async (data: Transaction) => data },
         });

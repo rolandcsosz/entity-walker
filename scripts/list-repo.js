@@ -47,46 +47,44 @@ function run() {
     const demoContent = `
 import {
     EntityGraph,
-    EntityGraphNoProxy,
-    ApiGraph,
+    RepoGraph,
     EntityNode,
     EntityNodeList,
-    ApiNode,
-    ApiNodeList,
-    ApiCustomNode,
-    ApiCustomNodeList,
+    RepoNode,
+    RepoNodeList,
+    RepoCustomNode,
+    RepoCustomNodeList,
     EntityGraphMeta,
-    ApiGraphMeta,
+    RepoGraphMeta,
     TransactionGraph,
-    ApiTransactionGraph,
-    ValidApi,
-    ApiEntityConfig,
-    ApiEntityGraphConfig,
-    ApiEntityHandlers,
+    RepoTransactionGraph,
+    ValidRepo,
+    RepoEntityConfig,
+    RepoEntityGraphConfig,
+    RepoEntityHandlers,
 } from "../src/index";
 import { CustomGraph, Transaction, Subcategory } from "../tests/types";
-import { OpenApiGraphDef } from "../tests/api/openapiClientGraph.test";
-import { Transaction as OpenApiTransaction } from "../tests/api/generated/client";
+import { OpenApiGraphDef } from "../tests/repo/openapiClientGraph.test";
+import { Transaction as OpenApiTransaction } from "../tests/repo/generated/client";
 
 export type ConcreteProxyGraph = EntityGraph<CustomGraph>;
-export type ConcreteNonProxyGraph = EntityGraphNoProxy<CustomGraph>;
 export type ConcreteCoreTxGraph = TransactionGraph<CustomGraph>;
-export type ConcreteApiGraph = ApiGraph<CustomGraph>;
-export type ConcreteApiTxGraph = ApiTransactionGraph<CustomGraph>;
+export type ConcreteRepoGraph = RepoGraph<CustomGraph>;
+export type ConcreteRepoTxGraph = RepoTransactionGraph<CustomGraph>;
 export type ConcreteTransactionNode = EntityNode<CustomGraph, Transaction>;
 export type ConcreteSubcategoryNode = EntityNode<CustomGraph, Subcategory>;
 export type ConcreteTransactionNodeList = EntityNodeList<CustomGraph, Transaction>;
-export type ConcreteApiTransactionNode = ApiNode<CustomGraph, Transaction>;
-export type ConcreteApiTransactionNodeList = ApiNodeList<CustomGraph, Transaction>;
-export type ConcreteOpenApiGraph = ApiGraph<OpenApiGraphDef>;
-export type ConcreteOpenApiTransactionNode = ApiCustomNode<OpenApiGraphDef, OpenApiTransaction>;
-export type ConcreteOpenApiTransactionNodeList = ApiCustomNodeList<OpenApiGraphDef, OpenApiTransaction>;
+export type ConcreteRepoTransactionNode = RepoNode<CustomGraph, Transaction>;
+export type ConcreteRepoTransactionNodeList = RepoNodeList<CustomGraph, Transaction>;
+export type ConcreteOpenApiGraph = RepoGraph<OpenApiGraphDef>;
+export type ConcreteOpenApiTransactionNode = RepoCustomNode<OpenApiGraphDef, OpenApiTransaction>;
+export type ConcreteOpenApiTransactionNodeList = RepoCustomNodeList<OpenApiGraphDef, OpenApiTransaction>;
 export type ConcreteCoreMeta = EntityGraphMeta<CustomGraph>;
-export type ConcreteApiMeta = ApiGraphMeta<CustomGraph>;
-export type ConcreteValidApi = ValidApi<CustomGraph>;
-export type ConcreteSubcategoryApiConfig = ApiEntityGraphConfig<CustomGraph, Subcategory>;
-export type ConcreteSubcategoryEntityConfig = ApiEntityConfig<Subcategory>;
-export type ConcreteSubcategoryApiHandlers = ApiEntityHandlers<Subcategory>;
+export type ConcreteRepoMeta = RepoGraphMeta<CustomGraph>;
+export type ConcreteValidRepo = ValidRepo<CustomGraph>;
+export type ConcreteSubcategoryRepoConfig = RepoEntityGraphConfig<CustomGraph, Subcategory>;
+export type ConcreteSubcategoryEntityConfig = RepoEntityConfig<Subcategory>;
+export type ConcreteSubcategoryRepoHandlers = RepoEntityHandlers<Subcategory>;
 `;
 
     fs.writeFileSync(demoPath, demoContent, "utf-8");
@@ -155,10 +153,9 @@ export type ConcreteSubcategoryApiHandlers = ApiEntityHandlers<Subcategory>;
 
         const targets = [
             { name: "ConcreteProxyGraph", title: "EntityGraph<CustomGraph> (Proxy Core Graph)" },
-            { name: "ConcreteNonProxyGraph", title: "EntityGraphNoProxy<CustomGraph> (Non-Proxy Core Graph)" },
             { name: "ConcreteCoreTxGraph", title: "TransactionGraph<CustomGraph> (Core Transaction Graph)" },
-            { name: "ConcreteApiGraph", title: "ApiGraph<CustomGraph> (API-Bound Graph)" },
-            { name: "ConcreteApiTxGraph", title: "ApiTransactionGraph<CustomGraph> (API Transaction Graph)" },
+            { name: "ConcreteRepoGraph", title: "RepoGraph<CustomGraph> (Repo-Bound Graph)" },
+            { name: "ConcreteRepoTxGraph", title: "RepoTransactionGraph<CustomGraph> (Repo Transaction Graph)" },
             {
                 name: "ConcreteTransactionNode",
                 title: "EntityNode<CustomGraph, Transaction> (Transaction Node & Relationships)",
@@ -173,33 +170,36 @@ export type ConcreteSubcategoryApiHandlers = ApiEntityHandlers<Subcategory>;
                 isList: true,
             },
             {
-                name: "ConcreteApiTransactionNode",
-                title: "ApiNode<CustomGraph, Transaction> (API Transaction Node & Relationships)",
+                name: "ConcreteRepoTransactionNode",
+                title: "RepoNode<CustomGraph, Transaction> (Repo Transaction Node & Relationships)",
             },
             {
-                name: "ConcreteApiTransactionNodeList",
-                title: "ApiNodeList<CustomGraph, Transaction> (API Transaction Node List)",
+                name: "ConcreteRepoTransactionNodeList",
+                title: "RepoNodeList<CustomGraph, Transaction> (Repo Transaction Node List)",
                 isList: true,
             },
-            { name: "ConcreteOpenApiGraph", title: "ApiGraph<OpenApiGraphDef> (OpenAPI Graph)" },
+            { name: "ConcreteOpenApiGraph", title: "RepoGraph<OpenApiGraphDef> (OpenAPI Graph)" },
             {
                 name: "ConcreteOpenApiTransactionNode",
-                title: "ApiCustomNode<OpenApiGraphDef, Transaction> (OpenAPI Custom Transaction Node)",
+                title: "RepoCustomNode<OpenApiGraphDef, Transaction> (OpenAPI Custom Transaction Node)",
             },
             {
                 name: "ConcreteOpenApiTransactionNodeList",
-                title: "ApiCustomNodeList<OpenApiGraphDef, Transaction> (OpenAPI Custom Transaction Node List)",
+                title: "RepoCustomNodeList<OpenApiGraphDef, Transaction> (OpenAPI Custom Transaction Node List)",
                 isList: true,
             },
             { name: "ConcreteCoreMeta", title: "EntityGraphMeta<CustomGraph> (Core Graph Meta)" },
-            { name: "ConcreteApiMeta", title: "ApiGraphMeta<CustomGraph> (API Graph Meta)" },
-            { name: "ConcreteValidApi", title: "ValidApi<CustomGraph> (API Graph Config)" },
+            { name: "ConcreteRepoMeta", title: "RepoGraphMeta<CustomGraph> (Repo Graph Meta)" },
+            { name: "ConcreteValidRepo", title: "ValidRepo<CustomGraph> (Repo Graph Config)" },
             {
-                name: "ConcreteSubcategoryApiConfig",
-                title: "ApiEntityGraphConfig<CustomGraph, Subcategory> (Graph Entity API Config)",
+                name: "ConcreteSubcategoryRepoConfig",
+                title: "RepoEntityGraphConfig<CustomGraph, Subcategory> (Graph Entity Repo Config)",
             },
-            { name: "ConcreteSubcategoryEntityConfig", title: "ApiEntityConfig<Subcategory> (Entity API Config)" },
-            { name: "ConcreteSubcategoryApiHandlers", title: "ApiEntityHandlers<Subcategory> (Entity API Handlers)" },
+            { name: "ConcreteSubcategoryEntityConfig", title: "RepoEntityConfig<Subcategory> (Entity Repo Config)" },
+            {
+                name: "ConcreteSubcategoryRepoHandlers",
+                title: "RepoEntityHandlers<Subcategory> (Entity Repo Handlers)",
+            },
         ];
 
         for (const target of targets) {
@@ -224,7 +224,7 @@ function cleanTypeString(str) {
             /\{\s*transaction:\s*Transaction;\s*subcategory:\s*Subcategory;\s*mainCategory:\s*MainCategory;\s*expenseType:\s*ExpenseType;\s*incomeType:\s*IncomeType;\s*\}\[Key\]/g,
             "Schema[Key]",
         )
-        .replace(/ApiEntityHandlers<(\w+)>\s*&\s*\{[\s\S]*?\}/g, "ApiEntityConfig<$1>");
+        .replace(/RepoEntityHandlers<(\w+)>\s*&\s*\{[\s\S]*?\}/g, "RepoEntityConfig<$1>");
 }
 
 function printTypeDetailsFromDemo(checker, demoFile, aliasName, title, isList = false) {

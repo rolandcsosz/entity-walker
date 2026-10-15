@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createGraph, createNonProxyGraph, GraphDef, GraphEdges, ValidSchema } from "../../src";
+import { createGraph, GraphDef, GraphEdges, ValidSchema } from "../../src";
 import { baseEntities } from "../shared";
 import { CustomGraph, edges } from "../types";
 
@@ -88,38 +88,10 @@ describe("numeric ids across entity types", () => {
             expect(g.meta.info().orphanEntities).toEqual({ sub: ["1"], cat: ["9"] });
         });
     });
-
-    describe("non-proxy graph", () => {
-        const make = () => createNonProxyGraph<NumGraph>({ entities: numEntities(), edges: numEdges }) as any;
-
-        it("deleting an entity does not remove same-numbered entities of other types from reverse lookups", () => {
-            const g = make();
-            expect(g.to("cat", 2).to("subNodes").ids()).toEqual([1, 2]);
-            g.to("cat", 1).delete();
-            expect(g.to("cat", 2).to("subNodes").ids()).toEqual([1, 2]);
-            expect(g.to("sub", 2).to("txNodes").ids()).toEqual([1, 2]);
-        });
-
-        it("deleteCascade follows numeric foreign keys", () => {
-            const g = make();
-            g.to("cat", 2).deleteCascade();
-            expect(g.to("cat", 2).exists()).toBe(false);
-            expect(g.to("sub", 1).exists()).toBe(false);
-            expect(g.to("tx", 2).exists()).toBe(false);
-            expect(g.to("cat", 1).exists()).toBe(true);
-            expect(g.to("tx", 3).exists()).toBe(true);
-        });
-
-        it("info() only reports really unreferenced entities as orphans when ids are numeric", () => {
-            const g = make();
-            expect(g.meta.info().orphanEntities).toEqual({ sub: ["1"] });
-        });
-    });
 });
 
 describe("transactions only apply what they changed", () => {
     const makeProxy = () => createGraph<CustomGraph>({ entities: structuredClone(baseEntities), edges });
-    const makeNonProxy = () => createNonProxyGraph<CustomGraph>({ entities: structuredClone(baseEntities), edges });
 
     it("proxy: commit keeps changes made to the live graph after the transaction began", () => {
         const g = makeProxy();
@@ -194,29 +166,29 @@ describe("transactions only apply what they changed", () => {
         expect(g.transaction("tx1").value()?.amount).toBe(1);
     });
 
-    it("non-proxy: commit keeps changes made to the live graph after the transaction began", () => {
-        const g = makeNonProxy();
+    it("proxy: commit applies only the transaction's changes and keeps later live-graph changes", () => {
+        const g = makeProxy();
         const tx = g.meta.beginTransaction();
 
-        tx.to("transaction", "tx1").update((t: any) => ({ ...t, amount: 1 }));
-        g.to("transaction", "tx2").update((t: any) => ({ ...t, amount: 22 }));
-        g.create("transaction", { id: "tx9", subcategoryId: "sub1" });
-        g.to("transaction", "tx3").delete();
+        tx.transaction("tx1").update((t) => ({ ...t, amount: 1 }));
+        g.transaction("tx2").update((t) => ({ ...t, amount: 22 }));
+        g.createTransaction({ id: "tx9", subcategoryId: "sub1" });
+        g.transaction("tx3").delete();
 
         tx.commit();
 
-        expect(g.to("transaction", "tx1").value()?.amount).toBe(1);
-        expect(g.to("transaction", "tx2").value()?.amount).toBe(22);
-        expect(g.to("transaction", "tx9").exists()).toBe(true);
-        expect(g.to("transaction", "tx3").exists()).toBe(false);
+        expect(g.transaction("tx1").value()?.amount).toBe(1);
+        expect(g.transaction("tx2").value()?.amount).toBe(22);
+        expect(g.transaction("tx9").exists()).toBe(true);
+        expect(g.transaction("tx3").exists()).toBe(false);
     });
 
-    it("non-proxy: rollback leaves the live graph untouched", () => {
-        const g = makeNonProxy();
+    it("proxy: rollback leaves the live graph untouched", () => {
+        const g = makeProxy();
         const tx = g.meta.beginTransaction();
-        tx.to("transaction", "tx1").update((t: any) => ({ ...t, amount: 5 }));
+        tx.transaction("tx1").update((t) => ({ ...t, amount: 5 }));
         tx.rollback();
         tx.commit();
-        expect(g.to("transaction", "tx1").value()?.amount).toBeUndefined();
+        expect(g.transaction("tx1").value()?.amount).toBeUndefined();
     });
 });

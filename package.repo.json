@@ -1,14 +1,14 @@
 {
-    "name": "entity-walker-api",
+    "name": "entity-walker-repo",
     "version": "1.0.0",
-    "description": "Async remote API integration, optimistic updates, and offline delta queue for entity-walker.",
+    "description": "Async repository integration (REST, local storage, anything), optimistic updates, and offline delta queue for entity-walker.",
     "main": "index.js",
     "types": "index.d.ts",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/rolandcsosz/entity-walker.git"
     },
-    "keywords": ["entity", "graph", "api", "rest", "offline-queue", "entity-walker"],
+    "keywords": ["entity", "graph", "repo", "rest", "offline-queue", "entity-walker"],
     "author": "Roland Csősz",
     "license": "MIT",
     "peerDependencies": {

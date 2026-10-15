@@ -4,5 +4,5 @@
         "outDir": "dist",
         "rootDir": "src"
     },
-    "include": ["src/api/**/*"]
+    "include": ["src/repo/**/*"]
 }

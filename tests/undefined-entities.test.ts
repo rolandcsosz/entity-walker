@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { createGraph, createNonProxyGraph } from "../src/index";
-import { createApiGraph } from "../src/api";
+import { createGraph } from "../src/index";
+import { createRepoGraph } from "../src/repo";
 import { CustomGraph, edges } from "./types";
 import { baseEntities } from "./shared";
 
@@ -71,49 +71,11 @@ describe("Undefined Entities Support", () => {
         });
     });
 
-    describe("Non-Proxy Graph (createNonProxyGraph)", () => {
-        it("allows omitting entities in config", () => {
-            const graph = createNonProxyGraph<CustomGraph>({ edges });
-
-            const txNodes = graph.to("transactionNodes");
-            expect(txNodes.isEmpty()).toBe(true);
-            expect(txNodes.entities()).toEqual([]);
-
-            const txNode = graph.to("transaction", "tx1");
-            expect(txNode.exists()).toBe(false);
-            expect(txNode.value()).toBeUndefined();
-        });
-
-        it("allows partial entities mapping", () => {
-            const graph = createNonProxyGraph<CustomGraph>({
-                entities: {
-                    subcategory: structuredClone(baseEntities.subcategory),
-                },
+    describe("Repo-bound Graph Wrapper (createRepoGraph / createGraph({ repo }))", () => {
+        it("allows omitting entities in repo graph config", () => {
+            const graph = createRepoGraph<CustomGraph>({
                 edges,
-            });
-
-            const subNodes = graph.to("subcategoryNodes");
-            expect(subNodes.length).toBe(baseEntities.subcategory.length);
-
-            const txNodes = graph.to("transactionNodes");
-            expect(txNodes.isEmpty()).toBe(true);
-            expect(txNodes.entities()).toEqual([]);
-        });
-
-        it("supports create operation when entities was undefined", () => {
-            const graph = createNonProxyGraph<CustomGraph>({ edges });
-
-            const newTx = graph.create("transaction", { subcategoryId: "sub1" });
-            expect(newTx.exists()).toBe(true);
-            expect(graph.to("transactionNodes").length).toBe(1);
-        });
-    });
-
-    describe("API-bound Graph Wrapper (createApiGraph / createGraph({ api }))", () => {
-        it("allows omitting entities in API graph config", () => {
-            const graph = createApiGraph<CustomGraph>({
-                edges,
-                api: {},
+                repo: {},
             });
 
             const txNodes = graph.transactionNodes();
@@ -124,13 +86,13 @@ describe("Undefined Entities Support", () => {
             expect(txNode.exists()).toBe(false);
         });
 
-        it("allows partial entities mapping in API graph", () => {
-            const graph = createApiGraph<CustomGraph>({
+        it("allows partial entities mapping in repo graph", () => {
+            const graph = createRepoGraph<CustomGraph>({
                 entities: {
                     subcategory: structuredClone(baseEntities.subcategory),
                 },
                 edges,
-                api: {},
+                repo: {},
             });
 
             expect(graph.subcategoryNodes().length).toBe(baseEntities.subcategory.length);

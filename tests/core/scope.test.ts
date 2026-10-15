@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { proxyAdapter, nonProxyAdapter, baseEntities, GraphWrapper } from "../shared";
+import { proxyAdapter, baseEntities, GraphWrapper } from "../shared";
 
 function runScopeTests(label: string, wrapper: GraphWrapper) {
     const { nodeList, path } = wrapper;
@@ -235,8 +235,7 @@ function runScopeTests(label: string, wrapper: GraphWrapper) {
     });
 }
 
-runScopeTests("scoped behavior [proxy]", proxyAdapter(baseEntities));
-runScopeTests("scoped behavior [non-proxy]", nonProxyAdapter(baseEntities));
+runScopeTests("scoped behavior", proxyAdapter(baseEntities));
 
 function runComplexTests(label: string, wrapper: GraphWrapper) {
     const { nodeList, path } = wrapper;
@@ -402,5 +401,4 @@ function runComplexTests(label: string, wrapper: GraphWrapper) {
     });
 }
 
-runComplexTests("Complex queries: scoped, intersect, where [proxy]", proxyAdapter(baseEntities));
-runComplexTests("Complex queries: scoped, intersect, where [non-proxy]", nonProxyAdapter(baseEntities));
+runComplexTests("Complex queries: scoped, intersect, where", proxyAdapter(baseEntities));

@@ -40,7 +40,6 @@ graph.transaction("tx1").subcategory().mainCategory().value()?.name;
 - **Functional Encapsulation** — Use `.with()` to return values or encapsulated intersections seamlessly from within a traversal chain.
 - **Consistent defaults** — every node exposes `.value()` (safe, returns `undefined` when missing) and `.valueOrThrow()` (throws when missing). No split between optional and required at the type level.
 - **Performance-friendly** — indexed O(1) lookups; even rebuilding the graph per query beats nested loops at scale.
-- **Proxy-free alternative** — `createNonProxyGraph` produces an equivalent graph for environments without `Proxy` support.
 - **Safe Initialization** — Optional `emptyNode` and `emptyNodeList` factories for robust proxy-based initialization.
 - **Data integrity checks** — `graph.info()` detects missing FK targets and orphan entities at runtime.
 
@@ -91,45 +90,45 @@ const categoryName = graph.transaction("tx1").subcategory().mainCategory().value
 const txIds = graph.mainCategory("cat1").subcategoryNodes().transactionNodes().ids(); // ["tx1"]
 ```
 
-## API-Bound Graph Example (`ValidApi` & `GraphDef`)
+## Repo-Bound Graph Example (`ValidRepo` & `RepoGraphDef`)
 
 Bind remote REST APIs or generated OpenAPI SDK clients to `entity-walker` for automatic optimistic updates, lazy loading (`.load()`), and transaction safety:
 
 ```typescript
-import { createGraph, type ValidSchema, type GraphEdges, type GraphDef, type ValidApi } from "entity-walker";
+import { createGraph, type GraphDef, type RepoGraphDef, type ValidRepo } from "entity-walker";
 import { getTransactions, createTransaction, updateTransaction, deleteTransaction } from "./api/client";
 
-type AppGraphDef = GraphDef<Schema, typeof edges>;
-
-const api: ValidApi<AppGraphDef> = {
+// Schema and edges are defined as in the example above.
+const repo = {
     transaction: {
         list: async () => (await getTransactions()).data,
-        create: async (data) => (await createTransaction({ body: data })).data,
-        update: async (data) => (await updateTransaction({ path: { id: data.id }, body: data })).data,
+        create: async (data: Omit<Transaction, "id">) => (await createTransaction({ body: data })).data,
+        update: async (data: Transaction) => (await updateTransaction({ path: { id: data.id }, body: data })).data,
         delete: async (id: string) => {
             await deleteTransaction({ path: { id } });
         },
     },
-};
+} satisfies ValidRepo<GraphDef<Schema, typeof edges>>;
 
-const apiGraph = createGraph<AppGraphDef>({ entities, edges, api });
+type AppGraphDef = RepoGraphDef<Schema, typeof edges, typeof repo>;
+
+const repoGraph = createGraph<AppGraphDef>({ entities, edges, repo });
 
 // Fetch transactions from backend and sync into graph
-await apiGraph.transactionNodes().load();
+await repoGraph.transactionNodes().load();
 
 // Update entity with optimistic local update + backend sync + automatic rollback on failure
-await apiGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 42 }));
+await repoGraph.transaction("tx1").update((tx) => ({ ...tx, amount: 42 }));
 ```
 
 ## Detailed Guides
 
-| Guide                                      | Description                                                                                                                                                  |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Graph](docs/graph.md)                     | Full reference for `createGraph` — the standard API with clean `graph.entity("id")` / `node.relation()` syntax powered by `Proxy`.                           |
-| [API-Bound Graph](docs/api-graph.md)       | Bind backend REST APIs / OpenAPI clients via `ValidApi` & `GraphDef` for optimistic updates, lazy loading (`.load()`), and automatic rollback.               |
-| [Non-Proxy Graph](docs/non-proxy-graph.md) | Full reference for `createNonProxyGraph` — identical behaviour using a `.to()` calling convention, compatible with environments that do not support `Proxy`. |
-| [Graph Modification](docs/modification.md) | Update (upsert), node-level field update, delete, and cascade-delete entities at runtime with automatic index maintenance.                                   |
-| [Debugging](docs/debugging.md)             | Use `graph.info()` to inspect entity counts, missing FK targets, and orphan entities.                                                                        |
+| Guide                                      | Description                                                                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Graph](docs/graph.md)                     | Full reference for `createGraph` — the standard API with clean `graph.entity("id")` / `node.relation()` syntax powered by `Proxy`.              |
+| [Repo-Bound Graph](docs/repo-graph.md)     | Bind backend REST APIs / OpenAPI clients via `ValidRepo` & `GraphDef` for optimistic updates, lazy loading (`.load()`), and automatic rollback. |
+| [Graph Modification](docs/modification.md) | Update (upsert), node-level field update, delete, and cascade-delete entities at runtime with automatic index maintenance.                      |
+| [Debugging](docs/debugging.md)             | Use `graph.info()` to inspect entity counts, missing FK targets, and orphan entities.                                                           |
 
 ## Performance & Benchmarks
 
@@ -137,4 +136,4 @@ Entity Walker builds an in-memory index at construction time so every lookup is 
 
 ![image](docs/benchmark.png)
 
-The benchmark compares pure indexed `for` loops against Entity Walker (with Proxy and without Proxy) across increasing dataset sizes with random id access patterns on multi-hop (4 relations). Entity Walker's indexed lookups dominate as dataset size grows. Proxy vs non-Proxy performance differs by a small constant factor, but both are much faster than nested loops at scale. The non-Proxy version is faster than Proxy (average ~1ms faster), but the difference is negligible compared to the gap with nested loops.
+The benchmark compares pure indexed `for` loops against Entity Walker across increasing dataset sizes with random id access patterns on multi-hop (4 relations). Entity Walker's indexed lookups dominate as dataset size grows. Even with the Proxy-based API, indexed lookups stay far ahead of nested loops at scale.

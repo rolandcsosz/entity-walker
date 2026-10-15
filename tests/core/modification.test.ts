@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { GraphWrapper, makeNonProxy, makeProxy } from "../shared";
+import { GraphWrapper, makeProxy } from "../shared";
 
 function runModificationTests(label: string, make: () => GraphWrapper) {
     describe(`${label} — update — upsert single new entity`, () => {
@@ -273,4 +273,3 @@ function runModificationTests(label: string, make: () => GraphWrapper) {
 }
 
 runModificationTests("Proxy", makeProxy);
-runModificationTests("NonProxy", makeNonProxy);

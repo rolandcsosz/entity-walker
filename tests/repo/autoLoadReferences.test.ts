@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from "vitest";
-import { createApiGraph } from "../../src/api/graph";
+import { createRepoGraph } from "../../src/repo/graph";
 import { GraphDef } from "../../src/core/types";
 
 type User = { id: number; name: string; companyId?: number };
@@ -18,13 +18,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("does not auto-load missing references by default (autoLoadReferences: false)", async () => {
         const userReadSpy = vi.fn().mockResolvedValue({ id: 101, name: "Alice" });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 101 }),
                 },
@@ -45,13 +45,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("auto-loads missing forward-edge references when autoLoadReferences: true is set at graph level", async () => {
         const userReadSpy = vi.fn().mockResolvedValue({ id: 101, name: "Alice" });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 101 }),
@@ -77,7 +77,7 @@ describe("Auto-Load Missing Forward-Edge References", () => {
         const userReadSpy = vi.fn().mockResolvedValue({ id: 101, name: "Alice" });
         const companyReadSpy = vi.fn().mockResolvedValue({ id: 501, name: "Acme Corp" });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { autoLoad: true, resolve: (p: Post) => p.userId },
@@ -86,7 +86,7 @@ describe("Auto-Load Missing Forward-Edge References", () => {
                     company: { autoLoad: false, resolve: (u: User) => u.companyId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: false,
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 101 }),
@@ -112,13 +112,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("per-edge autoLoad: false overrides graph-level autoLoadReferences: true", async () => {
         const userReadSpy = vi.fn().mockResolvedValue({ id: 101, name: "Alice" });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { autoLoad: false, resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 101 }),
@@ -140,14 +140,14 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("does NOT auto-fetch reverse (incoming) edges", async () => {
         const postListSpy = vi.fn();
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     bidirectional: true,
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 user: {
                     read: async (id: number) => ({ id, name: "Alice" }),
@@ -169,7 +169,7 @@ describe("Auto-Load Missing Forward-Edge References", () => {
         const userReadSpy = vi.fn().mockResolvedValue({ id: 101, name: "Alice", companyId: 501 });
         const companyReadSpy = vi.fn().mockResolvedValue({ id: 501, name: "Acme Corp" });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
@@ -178,7 +178,7 @@ describe("Auto-Load Missing Forward-Edge References", () => {
                     company: { resolve: (u: User) => u.companyId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 101 }),
@@ -204,13 +204,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("toggling meta.setAutoLoadReferences() triggers auto-loading dynamically", async () => {
         const userReadSpy = vi.fn().mockResolvedValue({ id: 101, name: "Alice" });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: false,
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 101 }),
@@ -236,13 +236,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("prevents infinite loops when missing reference fails to fetch", async () => {
         const userReadSpy = vi.fn().mockRejectedValue(new Error("User not found 404"));
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: async (id: number) => ({ id, title: "Post 1", userId: 999 }),
@@ -266,13 +266,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
             return { id, title: `Post ${id}`, userId: 101 };
         });
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: postReadSpy,
@@ -300,13 +300,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
             .fn()
             .mockImplementation(async (id: number) => ({ id, name: id === 101 ? "Alice" : "Bob" }));
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: async (id: number) => ({ id, title: `Post ${id}`, userId: id === 1 ? 101 : 102 }),
@@ -338,13 +338,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
     test("defers auto-loading during sequential in-flight user operations and runs auto-load after all user loads complete", async () => {
         const userReadSpy = vi.fn().mockImplementation(async (id: number) => ({ id, name: `User ${id}` }));
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     read: async (id: number) => {
@@ -388,13 +388,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
             { id: 102, name: "Bob" },
         ]);
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     list: postListSpy,
@@ -435,13 +435,13 @@ describe("Auto-Load Missing Forward-Edge References", () => {
             // Note: User 103 is intentionally omitted from the list response to create a gap
         ]);
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: {
                     list: postListSpy,
@@ -480,7 +480,7 @@ describe("Auto-Load Missing Forward-Edge References", () => {
         ]);
         const companyListSpy = vi.fn().mockResolvedValue([{ id: 501, name: "Acme Corp" }]);
 
-        const graph = createApiGraph<GraphDef<TestEntityMap>>({
+        const graph = createRepoGraph<GraphDef<TestEntityMap>>({
             edges: {
                 post: {
                     user: { resolve: (p: Post) => p.userId },
@@ -489,7 +489,7 @@ describe("Auto-Load Missing Forward-Edge References", () => {
                     company: { resolve: (u: User) => u.companyId },
                 },
             },
-            api: {
+            repo: {
                 autoLoadReferences: true,
                 post: { list: postListSpy },
                 user: { read: userReadSpy, list: userListSpy },

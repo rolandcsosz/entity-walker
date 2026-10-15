@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { createGraph, createNonProxyGraph } from "../src/index";
+import { createGraph } from "../src/index";
 import { CustomGraph, Transaction, Subcategory, edges } from "./types";
 import { baseEntities } from "./shared";
-import { emptyNode, emptyNodeList, emptyNodeNoProxy, emptyNodeListNoProxy } from "../src/core/helpers";
-import { emptyApiNode, emptyApiNodeList } from "../src/api/helpers";
+import { emptyNode, emptyNodeList } from "../src/core/helpers";
+import { emptyRepoNode, emptyRepoNodeList } from "../src/repo/helpers";
 
 function relationNames(edgesConfig: typeof edges): Set<string> {
     const names = new Set<string>();
@@ -91,11 +91,7 @@ function proxyGraph() {
     return createGraph<CustomGraph>({ entities: structuredClone(baseEntities), edges });
 }
 
-function nonProxyGraph() {
-    return createNonProxyGraph({ entities: structuredClone(baseEntities), edges });
-}
-
-function apiGraph() {
+function repoGraph() {
     return createGraph<CustomGraph>({ entities: structuredClone(baseEntities), edges });
 }
 
@@ -123,44 +119,25 @@ describe("emptyNodeList drift detection — EntityNodeList", () => {
     });
 });
 
-describe("emptyNodeNoProxy drift detection — EntityNodeNoProxy", () => {
-    it("transaction node via .to()", () => {
-        const realNode = nonProxyGraph().to("transaction", "tx1");
-        assertNoDrift(realNode, emptyNodeNoProxy<CustomGraph, Transaction>());
-    });
-
-    it("subcategory node via .to()", () => {
-        const realNode = nonProxyGraph().to("subcategory", "sub1");
-        assertNoDrift(realNode, emptyNodeNoProxy<CustomGraph, Subcategory>());
-    });
-});
-
-describe("emptyNodeListNoProxy drift detection — EntityNodeListNoProxy", () => {
-    it("transactionNodes list via .to('transactionNodes')", () => {
-        const realList = nonProxyGraph().to("transactionNodes");
-        assertNoDrift(realList, emptyNodeListNoProxy<CustomGraph, Transaction>());
-    });
-});
-
-describe("emptyApiNode drift detection — ApiNode", () => {
-    it("transaction api node", () => {
-        const realNode = apiGraph().transaction("tx1");
-        assertNoDrift(realNode, emptyApiNode<CustomGraph, Transaction>(), {
-            skipKeys: new Set(["api", "graph"]),
+describe("emptyRepoNode drift detection — RepoNode", () => {
+    it("transaction repo node", () => {
+        const realNode = repoGraph().transaction("tx1");
+        assertNoDrift(realNode, emptyRepoNode<CustomGraph, Transaction>(), {
+            skipKeys: new Set(["repo", "graph"]),
         });
     });
 
-    it("subcategory api node (has reverse edge)", () => {
-        const realNode = apiGraph().subcategory("sub1");
-        assertNoDrift(realNode, emptyApiNode<CustomGraph, Subcategory>(), {
-            skipKeys: new Set(["api", "graph"]),
+    it("subcategory repo node (has reverse edge)", () => {
+        const realNode = repoGraph().subcategory("sub1");
+        assertNoDrift(realNode, emptyRepoNode<CustomGraph, Subcategory>(), {
+            skipKeys: new Set(["repo", "graph"]),
         });
     });
 });
 
-describe("emptyApiNodeList drift detection — ApiNodeList", () => {
-    it("transactionNodes() api list", () => {
-        const realList = apiGraph().transactionNodes();
-        assertNoDrift(realList, emptyApiNodeList<CustomGraph, Transaction>());
+describe("emptyRepoNodeList drift detection — RepoNodeList", () => {
+    it("transactionNodes() repo list", () => {
+        const realList = repoGraph().transactionNodes();
+        assertNoDrift(realList, emptyRepoNodeList<CustomGraph, Transaction>());
     });
 });

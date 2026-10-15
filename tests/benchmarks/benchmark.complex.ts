@@ -1,7 +1,6 @@
 import fs from "fs";
 import { performance } from "perf_hooks";
 import { createGraph as createProxyGraph } from "../../src/core/graph";
-import { createNonProxyGraph } from "../../src/core/graphNoProxy";
 import { Entities } from "../../src/core/types";
 import { CustomGraph, edges, ExpenseType, IncomeType, MainCategory, Schema, Subcategory, Transaction } from "../types";
 
@@ -150,90 +149,46 @@ function loop_deepForwardWithRebuildCost(entities: Entities<Schema>, expenseType
     return result;
 }
 
-type AnyGraph = ReturnType<typeof createProxyGraph<any>> | ReturnType<typeof createNonProxyGraph<any>>;
-
-function isProxy(graph: AnyGraph): graph is ReturnType<typeof createProxyGraph<any>> {
-    return typeof (graph as any).expenseType === "function";
-}
+type AnyGraph = ReturnType<typeof createProxyGraph<any>>;
 
 function graph_deepForward(graph: AnyGraph, expenseTypeId: string): (string | undefined)[] {
-    if (isProxy(graph)) {
-        const g = graph as any;
-        return g.expenseType(expenseTypeId).mainCategoryNodes().subcategoryNodes().transactionNodes().ids();
-    } else {
-        const g = graph as any;
-        return g
-            .to("expenseType", expenseTypeId)
-            .to("mainCategoryNodes")
-            .to("subcategoryNodes")
-            .to("transactionNodes")
-            .ids();
-    }
+    const g = graph as any;
+    return g.expenseType(expenseTypeId).mainCategoryNodes().subcategoryNodes().transactionNodes().ids();
 }
 
 function graph_reverseChain(graph: AnyGraph, transactionId: string): (string | undefined)[] {
-    if (isProxy(graph)) {
-        const g = graph as any;
-        const name = g.transaction(transactionId).subcategory().mainCategory().value()?.name;
-        return name ? [name] : [];
-    } else {
-        const g = graph as any;
-        const name = g.to("transaction", transactionId).to("subcategory").to("mainCategory").value()?.name;
-        return name ? [name] : [];
-    }
+    const g = graph as any;
+    const name = g.transaction(transactionId).subcategory().mainCategory().value()?.name;
+    return name ? [name] : [];
 }
 
 function graph_filteredReverse(graph: AnyGraph, expenseTypeId: string, subNamePrefix: string): (string | undefined)[] {
-    if (isProxy(graph)) {
-        const g = graph as any;
-        return g
-            .expenseType(expenseTypeId)
-            .mainCategoryNodes()
-            .subcategoryNodes((sc: any) => sc.name.startsWith(subNamePrefix))
-            .transactionNodes()
-            .ids();
-    } else {
-        const g = graph as any;
-        return g
-            .to("expenseType", expenseTypeId)
-            .to("mainCategoryNodes")
-            .to("subcategoryNodes", (sc: any) => sc.name.startsWith(subNamePrefix))
-            .to("transactionNodes")
-            .ids();
-    }
+    const g = graph as any;
+    return g
+        .expenseType(expenseTypeId)
+        .mainCategoryNodes()
+        .subcategoryNodes((sc: any) => sc.name.startsWith(subNamePrefix))
+        .transactionNodes()
+        .ids();
 }
 
 function graph_uniqueMainCategories(graph: AnyGraph, expenseTypeId: string): string[] {
-    if (isProxy(graph)) {
-        const g = graph as any;
-        return g.expenseType(expenseTypeId).mainCategoryNodes().unique().ids();
-    } else {
-        const g = graph as any;
-        return g.to("expenseType", expenseTypeId).to("mainCategoryNodes").unique().ids();
-    }
+    const g = graph as any;
+    return g.expenseType(expenseTypeId).mainCategoryNodes().unique().ids();
 }
 
 function graph_rootListWithWhere(graph: AnyGraph, subNamePrefix: string): string[] {
-    if (isProxy(graph)) {
-        const g = graph as any;
-        return g
-            .subcategoryNodes((sc: any) => sc.name.startsWith(subNamePrefix))
-            .transactionNodes()
-            .ids();
-    } else {
-        const g = graph as any;
-        return g
-            .to("subcategoryNodes", (sc: any) => sc.name.startsWith(subNamePrefix))
-            .to("transactionNodes")
-            .ids();
-    }
+    const g = graph as any;
+    return g
+        .subcategoryNodes((sc: any) => sc.name.startsWith(subNamePrefix))
+        .transactionNodes()
+        .ids();
 }
 
 type ScenarioResult = {
     size: number;
     loop: number;
     proxy: number;
-    nonProxy: number;
 };
 
 type ScenarioSummary = {
@@ -324,24 +279,14 @@ async function runBenchmark() {
                 proxyMs += performance.now() - t0;
             }
 
-            // ── non-proxy graph, pre-built ──
-            const npGraph = createNonProxyGraph({ entities, edges });
-            let npMs = 0;
-            for (let i = 0; i < N; i++) {
-                const t0 = performance.now();
-                scenario.graph(npGraph as any, queryEtIds[i], queryTxIds[i]);
-                npMs += performance.now() - t0;
-            }
-
             const row: ScenarioResult = {
                 size: entities.transaction.length,
                 loop: loopMs / N,
                 proxy: proxyMs / N,
-                nonProxy: npMs / N,
             };
             results.push(row);
             console.log(
-                `  tx=${row.size.toLocaleString()}  loop=${row.loop.toFixed(3)}ms  proxy=${row.proxy.toFixed(3)}ms  np=${row.nonProxy.toFixed(3)}ms`,
+                `  tx=${row.size.toLocaleString()}  loop=${row.loop.toFixed(3)}ms  graph=${row.proxy.toFixed(3)}ms`,
             );
         }
 
@@ -356,7 +301,6 @@ async function runBenchmark() {
 const COLORS = {
     loop: { line: "#f1634c", dash: "solid" },
     proxy: { line: "#37b98b", dash: "solid" },
-    nonProxy: { line: "#6b8cff", dash: "solid" },
 };
 
 function makeTraces(results: ScenarioResult[]) {
@@ -373,16 +317,8 @@ function makeTraces(results: ScenarioResult[]) {
         {
             x: xs,
             y: results.map((r) => r.proxy),
-            name: "Proxy Graph",
+            name: "Entity Graph",
             line: { color: COLORS.proxy.line, dash: COLORS.proxy.dash, width: 3 },
-            mode: "lines+markers",
-            type: "scatter",
-        },
-        {
-            x: xs,
-            y: results.map((r) => r.nonProxy),
-            name: "Non-Proxy Graph",
-            line: { color: COLORS.nonProxy.line, dash: COLORS.nonProxy.dash, width: 3 },
             mode: "lines+markers",
             type: "scatter",
         },
@@ -453,7 +389,7 @@ function generatePlot(scenarios: ScenarioSummary[]) {
   </head>
   <body>
     <h2>Entity Walker — Performance Benchmark</h2>
-    <p>Nested Loop vs Proxy Graph vs Non-Proxy Graph &mdash; pre-built and per-query rebuild compared across ${numScenarios} use-case scenarios.</p>
+    <p>Nested Loop vs Entity Graph &mdash; pre-built and per-query rebuild compared across ${numScenarios} use-case scenarios.</p>
     <div id="plot" style="width:100%;"></div>
     <script>
       Plotly.newPlot('plot', ${JSON.stringify(allTraces)}, ${JSON.stringify(baseLayout)});

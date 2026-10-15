@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-    createGraph,
-    createNonProxyGraph,
-    Entities,
-    EntityGraph,
-    EntityGraphNoProxy,
-    GraphDef,
-    GraphEdges,
-    ValidSchema,
-} from "../../src";
+import { createGraph, Entities, EntityGraph, GraphDef, GraphEdges, ValidSchema } from "../../src";
 
 type Transaction = { id: string; subcategoryId: string };
 type Subcategory = { id: string; name: string };
@@ -49,7 +40,7 @@ function makeLazyFixture() {
 
 type LazyGraphDef = GraphDef<Schema, ReturnType<typeof makeLazyFixture>["edges"]>;
 
-describe("lazy evaluation [proxy]", () => {
+describe("lazy evaluation", () => {
     it("does not resolve edges at graph creation", () => {
         const { counters, entities, edges } = makeLazyFixture();
         createGraph<LazyGraphDef>({ entities, edges });
@@ -88,47 +79,5 @@ describe("lazy evaluation [proxy]", () => {
 
         expect(graph.transaction("tx1").subcategory().value()?.id).toBe("sub2");
         expect(graph.subcategory("sub2").transactionNodes().ids()).toContain("tx1");
-    });
-});
-
-describe("lazy evaluation [non-proxy]", () => {
-    it("does not resolve edges at graph creation", () => {
-        const { counters, entities, edges } = makeLazyFixture();
-        createNonProxyGraph({ entities, edges });
-        expect(counters.resolveCalls).toBe(0);
-    });
-
-    it("does not resolve edges for node/list/schema access only", () => {
-        const { counters, entities, edges } = makeLazyFixture();
-        const graph: EntityGraphNoProxy<LazyGraphDef> = createNonProxyGraph({ entities, edges });
-
-        graph.to("transaction", "tx1");
-        graph.to("transactionNodes");
-        graph.meta.schema();
-
-        expect(counters.resolveCalls).toBe(0);
-    });
-
-    it("builds indexes when value is requested", () => {
-        const { counters, entities, edges } = makeLazyFixture();
-        const graph: EntityGraphNoProxy<LazyGraphDef> = createNonProxyGraph({ entities, edges });
-
-        const tx = graph.to("transaction", "tx1").value();
-
-        expect(tx?.id).toBe("tx1");
-        expect(counters.resolveCalls).toBe(2);
-
-        graph.to("transaction", "tx2").value();
-        expect(counters.resolveCalls).toBe(2);
-    });
-
-    it("preserves behavior when update happens before first value read", () => {
-        const { entities, edges } = makeLazyFixture();
-        const graph: EntityGraphNoProxy<LazyGraphDef> = createNonProxyGraph({ entities, edges });
-
-        graph.create("transaction", { id: "tx1", subcategoryId: "sub2" });
-
-        expect(graph.to("transaction", "tx1").to("subcategory").value()?.id).toBe("sub2");
-        expect(graph.to("subcategory", "sub2").to("transactionNodes").ids()).toContain("tx1");
     });
 });

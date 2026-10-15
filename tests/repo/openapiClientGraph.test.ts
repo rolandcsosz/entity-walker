@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
     createGraph,
-    type ApiGraph,
-    type ApiGraphDef,
+    type RepoGraph,
+    type RepoGraphDef,
     type GraphDef,
     type ValidSchema,
     type GraphEdges,
-    type ValidApi,
+    type ValidRepo,
     type Entities,
 } from "../../src";
 import { client } from "./generated/client/client.gen";
@@ -90,7 +90,7 @@ export const openApiEdges = {
     },
 } as const satisfies GraphEdges<OpenApiSchema>;
 
-// Defined after `api` is declared at module scope — forward-reference resolved below.
+// Defined after `repo` is declared at module scope — forward-reference resolved below.
 // See: export type OpenApiGraphDef at the bottom of this file.
 
 export function createMockDb() {
@@ -181,20 +181,20 @@ export function unwrap<T>(data: (T | ErrorResponse) | { message: string } | unde
     return data as T;
 }
 
-describe("OpenAPI Client Integration with ApiGraph", () => {
+describe("OpenAPI Client Integration with RepoGraph", () => {
     let mockDb: ReturnType<typeof createMockDb>;
 
     beforeEach(() => {
         mockDb = createMockDb();
 
         client.setConfig({
-            baseUrl: "http://api.mock.test",
+            baseUrl: "http://repo.mock.test",
         });
 
         vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
             const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
             const method = (init?.method || (input instanceof Request ? input.method : "GET") || "GET").toUpperCase();
-            const url = new URL(urlStr, "http://api.mock.test");
+            const url = new URL(urlStr, "http://repo.mock.test");
             const pathname = url.pathname;
 
             let responseBody: any = null;
@@ -373,7 +373,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
         vi.restoreAllMocks();
     });
 
-    function createTestApiGraph() {
+    function createTestRepoGraph() {
         const entities: Entities<OpenApiSchema> = {
             transaction: [],
             subcategory: [],
@@ -383,7 +383,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
             template: [],
         };
         type CoreGraphDef = GraphDef<OpenApiSchema, typeof openApiEdges>;
-        const api = {
+        const repo = {
             transaction: {
                 list: async () => {
                     const res = await getTransactions({ throwOnError: true });
@@ -484,19 +484,19 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
                     unwrap(res.data);
                 },
             },
-        } as const satisfies ValidApi<CoreGraphDef>;
+        } as const satisfies ValidRepo<CoreGraphDef>;
 
-        type OpenApiGraphDef = ApiGraphDef<OpenApiSchema, typeof openApiEdges, typeof api>;
+        type OpenApiGraphDef = RepoGraphDef<OpenApiSchema, typeof openApiEdges, typeof repo>;
 
         return createGraph<OpenApiGraphDef>({
             entities,
             edges: openApiEdges,
-            api,
+            repo,
         });
     }
 
     it("fetches transaction list from OpenAPI backend client into graph", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
         expect(graph.transactionNodes().entities()).toHaveLength(0);
         const fetchedList = await graph.transactionNodes().load();
         expect(fetchedList.entities()).toHaveLength(2);
@@ -505,7 +505,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("fetches expense types, transaction types, and templates into graph", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
 
         const expenseTypes = await graph.expenseTypeNodes().load();
         expect(expenseTypes.entities()).toHaveLength(1);
@@ -521,7 +521,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("loads single entity node via OpenAPI client read handler", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
         expect(graph.transaction("tx1").value()).toBeUndefined();
 
         await graph.transaction("tx1").load();
@@ -535,7 +535,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("creates a new entity via OpenAPI client create handler and wraps in node", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
 
         const newNode = await graph.createTransaction({
             item: "Lunch",
@@ -550,7 +550,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("creates, updates, and deletes templates via OpenAPI client handlers", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
 
         const newTpl = await graph.createTemplate({
             name: "Monthly Gym",
@@ -570,7 +570,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("updates entity via OpenAPI client update handler with transaction safety", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
         await graph.transaction("tx1").load();
 
         await graph.transaction("tx1").update((tx) => ({
@@ -585,7 +585,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("deletes entity via OpenAPI client delete handler", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
         await graph.transaction("tx1").load();
         expect(graph.transaction("tx1").exists()).toBe(true);
 
@@ -595,7 +595,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
     });
 
     it("traverses relationships across nodes loaded via OpenAPI backend", async () => {
-        const graph = createTestApiGraph();
+        const graph = createTestRepoGraph();
 
         await graph.transaction("tx1").load();
         await graph.subcategory("sub1").load();
@@ -621,7 +621,7 @@ describe("OpenAPI Client Integration with ApiGraph", () => {
 
 export type OpenApiCoreGraphDef = GraphDef<OpenApiSchema, typeof openApiEdges>;
 
-const api = {
+const repo = {
     mainCategory: {
         list: async () => {
             const res = await getMainCategories({ throwOnError: true });
@@ -733,11 +733,11 @@ const api = {
             copyToTemplate: async () => {},
         },
     },
-} as const satisfies ValidApi<OpenApiCoreGraphDef>;
+} as const satisfies ValidRepo<OpenApiCoreGraphDef>;
 
-export type OpenApiGraphDef = ApiGraphDef<OpenApiSchema, typeof openApiEdges, typeof api>;
+export type OpenApiGraphDef = RepoGraphDef<OpenApiSchema, typeof openApiEdges, typeof repo>;
 
-export const getApiGraph = (): ApiGraph<OpenApiGraphDef> => {
+export const getRepoGraph = (): RepoGraph<OpenApiGraphDef> => {
     const mockDb = createMockDb();
     void mockDb;
 
@@ -753,6 +753,6 @@ export const getApiGraph = (): ApiGraph<OpenApiGraphDef> => {
     return createGraph<OpenApiGraphDef>({
         entities: structuredClone(baseEntities),
         edges: openApiEdges,
-        api,
+        repo,
     });
 };

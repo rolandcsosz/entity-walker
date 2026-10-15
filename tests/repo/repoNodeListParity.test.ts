@@ -1,16 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { createGraph, ApiGraphDef, ValidApi } from "../../src";
+import { createGraph, RepoGraphDef, ValidRepo } from "../../src";
 import { baseEntities } from "../shared";
 import { CustomGraph, Schema, Transaction, edges } from "../types";
 
-function makeGraph<A extends ValidApi<CustomGraph>>(api: A) {
-    type Def = ApiGraphDef<Schema, typeof edges, A>;
-    return createGraph<Def>({ entities: structuredClone(baseEntities), edges, api });
+function makeGraph<A extends ValidRepo<CustomGraph>>(repo: A) {
+    type Def = RepoGraphDef<Schema, typeof edges, A>;
+    return createGraph<Def>({ entities: structuredClone(baseEntities), edges, repo });
 }
 
 const plainGraph = () => makeGraph({});
 
-describe("api node", () => {
+describe("repo node", () => {
     it("valueOrThrow returns the entity", () => {
         expect(plainGraph().transaction("tx1").valueOrThrow()).toEqual({ id: "tx1", subcategoryId: "sub1" });
     });
@@ -35,7 +35,7 @@ describe("api node", () => {
         expect(typeof node.subcategory).toBe("function");
     });
 
-    it("traverses forward relations as api nodes", () => {
+    it("traverses forward relations as repo nodes", () => {
         const node = plainGraph().transaction("tx1").subcategory();
         expect(node.value()?.name).toBe("sub1");
         expect(typeof node.update).toBe("function");
@@ -43,7 +43,7 @@ describe("api node", () => {
     });
 });
 
-describe("api node list", () => {
+describe("repo node list", () => {
     it("where filters by entity", () => {
         const list = plainGraph()
             .transactionNodes()
@@ -52,7 +52,7 @@ describe("api node list", () => {
         expect(list.map((n) => n.value()?.id)).toEqual(["tx1", "tx3"]);
     });
 
-    it("where returns an api list whose items are api nodes", async () => {
+    it("where returns an repo list whose items are repo nodes", async () => {
         let updated: Transaction | undefined;
         const g = makeGraph({
             transaction: {
@@ -67,7 +67,7 @@ describe("api node list", () => {
         expect(updated).toMatchObject({ id: "tx2", amount: 5 });
     });
 
-    it("whereNode hands api nodes to the predicate", () => {
+    it("whereNode hands repo nodes to the predicate", () => {
         const list = plainGraph()
             .transactionNodes()
             .whereNode((n) => n.subcategory().value()?.name === "sub2");
@@ -92,7 +92,7 @@ describe("api node list", () => {
         expect(list.where(() => false).isNotEmpty()).toBe(false);
     });
 
-    it("intersect accepts ids, entities and other api lists", () => {
+    it("intersect accepts ids, entities and other repo lists", () => {
         const g = plainGraph();
         expect(g.transactionNodes().intersect(["tx1", "tx2"]).ids()).toEqual(["tx1", "tx2"]);
         expect(
@@ -112,7 +112,7 @@ describe("api node list", () => {
         expect(subs.unique().ids()).toEqual(["sub1", "sub2"]);
     });
 
-    it("with passes the api list and returns the callback's value", () => {
+    it("with passes the repo list and returns the callback's value", () => {
         const g = plainGraph();
         const count = g.transactionNodes().with((l) => l.ids().length);
         expect(count).toBe(3);
@@ -135,13 +135,13 @@ describe("api node list", () => {
         expect(txs.ids().sort()).toEqual(["tx1", "tx2", "tx3"]);
     });
 
-    it("list traversal results are api lists (they can load)", () => {
+    it("list traversal results are repo lists (they can load)", () => {
         const subs = plainGraph().transactionNodes().subcategoryNodes();
         expect(typeof subs.load).toBe("function");
         expect(typeof subs[0].update).toBe("function");
     });
 
-    it("scoped and resetScope keep working through the api list", () => {
+    it("scoped and resetScope keep working through the repo list", () => {
         const g = plainGraph();
         const scoped = g
             .transactionNodes()
@@ -170,7 +170,7 @@ describe("api node list", () => {
         expect(big.subcategoryNodes().ids()).toEqual(["sub2"]);
     });
 
-    it("loading a cached list again still returns a full api list", async () => {
+    it("loading a cached list again still returns a full repo list", async () => {
         let calls = 0;
         const g = makeGraph({
             transaction: {

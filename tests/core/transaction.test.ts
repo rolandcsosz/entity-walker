@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { EntityGraph, EntityGraphNoProxy, createGraph, createNonProxyGraph } from "../../src";
+import { EntityGraph, createGraph } from "../../src";
 import { CustomGraph, edges } from "../types";
 import { baseEntities } from "../shared";
 
-describe("Transaction Support - Proxy Graph", () => {
+describe("Transaction Support", () => {
     it("isolates modifications from the parent graph", () => {
         const g: EntityGraph<CustomGraph> = createGraph<CustomGraph>({
             entities: structuredClone(baseEntities),
@@ -101,78 +101,5 @@ describe("Transaction Support - Proxy Graph", () => {
         expect(g.subcategory("sub1").exists()).toBe(false);
         expect(g.transaction("tx1").exists()).toBe(false);
         expect(g.transaction("tx3").exists()).toBe(false);
-    });
-});
-
-describe("Transaction Support - Non-Proxy Graph", () => {
-    it("isolates modifications from the parent graph", () => {
-        const g: EntityGraphNoProxy<CustomGraph> = createNonProxyGraph({
-            entities: structuredClone(baseEntities),
-            edges,
-        });
-        const tx = g.meta.beginTransaction();
-
-        tx.create("transaction", { id: "tx1", subcategoryId: "sub2" });
-
-        expect(tx.to("transaction", "tx1").value()?.subcategoryId).toBe("sub2");
-        expect(g.to("transaction", "tx1").value()?.subcategoryId).toBe("sub1");
-    });
-
-    it("commits modifications back to the parent graph", () => {
-        const g: EntityGraphNoProxy<CustomGraph> = createNonProxyGraph({
-            entities: structuredClone(baseEntities),
-            edges,
-        });
-        const tx = g.meta.beginTransaction();
-
-        tx.create("transaction", { id: "tx1", subcategoryId: "sub2" });
-        tx.to("transaction", "tx2").delete();
-        tx.create("mainCategory", { id: "cat9", name: "New Category" });
-
-        tx.commit();
-
-        expect(g.to("transaction", "tx1").value()?.subcategoryId).toBe("sub2");
-        expect(g.to("transaction", "tx2").exists()).toBe(false);
-        expect(g.to("mainCategory", "cat9").exists()).toBe(true);
-        expect(g.to("mainCategory", "cat9").value()?.name).toBe("New Category");
-    });
-
-    it("reverts/rolls back modifications", () => {
-        const g: EntityGraphNoProxy<CustomGraph> = createNonProxyGraph({
-            entities: structuredClone(baseEntities),
-            edges,
-        });
-        const tx = g.meta.beginTransaction();
-
-        tx.create("transaction", { id: "tx1", subcategoryId: "sub2" });
-        tx.rollback();
-
-        expect(tx.to("transaction", "tx1").value()?.subcategoryId).toBe("sub1");
-
-        tx.commit();
-        expect(g.to("transaction", "tx1").value()?.subcategoryId).toBe("sub1");
-    });
-
-    it("supports nested transactions", () => {
-        const g: EntityGraphNoProxy<CustomGraph> = createNonProxyGraph({
-            entities: structuredClone(baseEntities),
-            edges,
-        });
-
-        const tx1 = g.meta.beginTransaction();
-        tx1.create("transaction", { id: "tx1", subcategoryId: "sub2" });
-
-        const tx2 = tx1.meta.beginTransaction();
-        tx2.create("transaction", { id: "tx1", subcategoryId: "sub3" });
-
-        expect(tx2.to("transaction", "tx1").value()?.subcategoryId).toBe("sub3");
-        expect(tx1.to("transaction", "tx1").value()?.subcategoryId).toBe("sub2");
-        expect(g.to("transaction", "tx1").value()?.subcategoryId).toBe("sub1");
-
-        tx2.commit();
-        expect(tx1.to("transaction", "tx1").value()?.subcategoryId).toBe("sub3");
-
-        tx1.commit();
-        expect(g.to("transaction", "tx1").value()?.subcategoryId).toBe("sub3");
     });
 });

@@ -1,7 +1,6 @@
 import fs from "fs";
 import { performance } from "perf_hooks";
 import { createGraph as createProxyGraph } from "../../src/core/graph";
-import { createNonProxyGraph } from "../../src/core/graphNoProxy";
 import { Entities } from "../../src/core/types";
 import { edges, ExpenseType, IncomeType, MainCategory, Schema, Subcategory, Transaction } from "../types";
 
@@ -76,20 +75,10 @@ function proxyGraphQuery(graph: any, expenseTypeId: string, subNamePrefix: strin
         .ids();
 }
 
-function nonProxyGraphQuery(graph: any, expenseTypeId: string, subNamePrefix: string): string[] {
-    return graph
-        .to("expenseType", expenseTypeId)
-        .to("mainCategoryNodes")
-        .to("subcategoryNodes", (sc: any) => sc.name.startsWith(subNamePrefix))
-        .to("transactionNodes")
-        .ids();
-}
-
 type BenchmarkResult = {
     size: number;
     loop: number;
     proxy: number;
-    nonProxy: number;
 };
 
 const DATASET_SIZES = [
@@ -138,24 +127,14 @@ async function runBenchmark() {
             proxyMs += performance.now() - t0;
         }
 
-        // ── non-proxy graph, pre-built ──
-        const npGraph = createNonProxyGraph({ entities, edges });
-        let npMs = 0;
-        for (let i = 0; i < N; i++) {
-            const t0 = performance.now();
-            nonProxyGraphQuery(npGraph, queryEtIds[i], SUB_PREFIX);
-            npMs += performance.now() - t0;
-        }
-
         const row: BenchmarkResult = {
             size: entities.transaction.length,
             loop: loopMs / N,
             proxy: proxyMs / N,
-            nonProxy: npMs / N,
         };
         results.push(row);
         console.log(
-            `  tx=${row.size.toLocaleString()}  loop=${row.loop.toFixed(3)}ms  proxy=${row.proxy.toFixed(3)}ms  np=${row.nonProxy.toFixed(3)}ms`,
+            `  tx=${row.size.toLocaleString()}  loop=${row.loop.toFixed(3)}ms  graph=${row.proxy.toFixed(3)}ms`,
         );
     }
 
@@ -176,16 +155,8 @@ function generatePlot(results: BenchmarkResult[]) {
         {
             x: xs,
             y: results.map((r) => r.proxy),
-            name: "Proxy Graph (pre-built)",
+            name: "Entity Graph (pre-built)",
             line: { color: "#37b98b", width: 3 },
-            mode: "lines+markers",
-            type: "scatter",
-        },
-        {
-            x: xs,
-            y: results.map((r) => r.nonProxy),
-            name: "Non-Proxy Graph (pre-built)",
-            line: { color: "#6b8cff", width: 3 },
             mode: "lines+markers",
             type: "scatter",
         },
